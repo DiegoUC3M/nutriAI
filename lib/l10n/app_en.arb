@@ -153,6 +153,7 @@
     }
   },
   "estimatedQuantities": "Estimated quantities based on your diet",
+  "uncheckAll": "Uncheck all",
   "purchasedProgress": "{checked} / {total} purchased",
   "@purchasedProgress": {
     "placeholders": {
