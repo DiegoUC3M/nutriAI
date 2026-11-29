@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
 import '../../../data/food_database.dart';
@@ -10,6 +13,8 @@ class StepShoppingList extends StatefulWidget {
 
   const StepShoppingList({super.key, required this.dietDays});
 
+  static const checkedItemsPrefsKey = 'shopping_checked';
+
   @override
   State<StepShoppingList> createState() => _StepShoppingListState();
 }
@@ -18,6 +23,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
   final Set<String> _checkedItems = {};
   Map<String, List<_ShoppingEntry>>? _shoppingList;
   int _totalItems = 0;
+  String? _dietSignature;
 
   @override
   void didUpdateWidget(covariant StepShoppingList oldWidget) {
@@ -25,6 +31,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
     if (widget.dietDays != oldWidget.dietDays) {
       _checkedItems.clear();
       _shoppingList = null;
+      _dietSignature = null;
     }
   }
 
@@ -33,6 +40,63 @@ class _StepShoppingListState extends State<StepShoppingList> {
     _shoppingList = _generateShoppingList();
     _totalItems =
         _shoppingList!.values.fold<int>(0, (s, l) => s + l.length);
+    _dietSignature = _signatureOf(widget.dietDays!);
+    _restoreCheckedItems(_dietSignature!);
+  }
+
+  static String _signatureOf(List<DietDay> days) {
+    final json = jsonEncode(days.map((d) => d.toJson()).toList());
+    var hash = 0x811c9dc5;
+    for (final unit in utf8.encode(json)) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16);
+  }
+
+  Future<void> _restoreCheckedItems(String signature) async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(StepShoppingList.checkedItemsPrefsKey);
+    if (saved == null || !mounted || signature != _dietSignature) return;
+    try {
+      final data = jsonDecode(saved) as Map<String, dynamic>;
+      if (data['diet'] != signature) return;
+      final names = _shoppingList!.values
+          .expand((entries) => entries)
+          .map((entry) => entry.name)
+          .toSet();
+      final restored =
+          (data['checked'] as List).cast<String>().where(names.contains);
+      setState(() => _checkedItems.addAll(restored));
+    } catch (e) {
+      debugPrint('Error loading shopping list progress: $e');
+    }
+  }
+
+  Future<void> _saveCheckedItems() async {
+    final signature = _dietSignature;
+    if (signature == null) return;
+    final checked = _checkedItems.toList();
+    final prefs = await SharedPreferences.getInstance();
+    if (checked.isEmpty) {
+      await prefs.remove(StepShoppingList.checkedItemsPrefsKey);
+    } else {
+      await prefs.setString(
+        StepShoppingList.checkedItemsPrefsKey,
+        jsonEncode({'diet': signature, 'checked': checked}),
+      );
+    }
+  }
+
+  void _toggleItem(String name) {
+    setState(() {
+      if (!_checkedItems.remove(name)) _checkedItems.add(name);
+    });
+    _saveCheckedItems();
+  }
+
+  void _uncheckAll() {
+    setState(_checkedItems.clear);
+    _saveCheckedItems();
   }
 
   @override
@@ -143,6 +207,15 @@ class _StepShoppingListState extends State<StepShoppingList> {
                   minHeight: 6,
                 ),
               ),
+              if (checkedCount > 0)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _uncheckAll,
+                    icon: const Icon(Icons.restart_alt, size: 16),
+                    label: Text(l10n.uncheckAll),
+                  ),
+                ),
             ],
           ),
         ),
@@ -186,15 +259,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
               ...category.value.map((entry) {
                 final isChecked = _checkedItems.contains(entry.name);
                 return GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      if (isChecked) {
-                        _checkedItems.remove(entry.name);
-                      } else {
-                        _checkedItems.add(entry.name);
-                      }
-                    });
-                  },
+                  onTap: () => _toggleItem(entry.name),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
                     margin: const EdgeInsets.only(bottom: 6),

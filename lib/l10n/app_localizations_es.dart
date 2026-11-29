@@ -401,6 +401,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get estimatedQuantities => 'Cantidades estimadas en base a tu dieta';
 
   @override
+  String get uncheckAll => 'Desmarcar todo';
+
+  @override
   String purchasedProgress(int checked, int total) {
     return '$checked / $total comprados';
   }

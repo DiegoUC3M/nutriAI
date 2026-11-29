@@ -14,6 +14,7 @@ import 'steps/step_macros_config.dart';
 import 'steps/step_days_selection.dart';
 import 'steps/step_plan_config.dart';
 import 'steps/step_diet_result.dart';
+import 'steps/step_shopping_list.dart';
 
 class NutritionFlowScreen extends StatefulWidget {
   final ValueChanged<List<DietDay>?>? onDietChanged;
@@ -102,6 +103,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
   Future<void> _clearSavedDiet() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('saved_diet');
+    await prefs.remove(StepShoppingList.checkedItemsPrefsKey);
   }
 
   void _recalculateAutoMacros() {

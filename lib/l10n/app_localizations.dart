@@ -812,6 +812,12 @@ abstract class AppLocalizations {
   /// **'Estimated quantities based on your diet'**
   String get estimatedQuantities;
 
+  /// No description provided for @uncheckAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncheck all'**
+  String get uncheckAll;
+
   /// No description provided for @purchasedProgress.
   ///
   /// In en, this message translates to:
