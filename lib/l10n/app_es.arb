@@ -132,6 +132,9 @@
   "generateDietFirst": "Genera una dieta primero",
   "daysAndIngredients": "{days} días · {items} ingredientes",
   "estimatedQuantities": "Cantidades estimadas en base a tu dieta",
+  "copyShoppingList": "Copiar lista de la compra",
+  "shoppingListCopied": "Lista de la compra copiada",
+  "shoppingListCopyFailed": "No se pudo copiar la lista de la compra",
   "purchasedProgress": "{checked} / {total} comprados",
   "uncheckAll": "Desmarcar todo",
 

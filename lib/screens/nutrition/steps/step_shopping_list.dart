@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
@@ -99,6 +100,29 @@ class _StepShoppingListState extends State<StepShoppingList> {
     _saveCheckedItems();
   }
 
+  Future<void> _copyShoppingList() async {
+    final l10n = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context);
+    final text = StringBuffer(l10n.shoppingListTitle);
+    for (final category in _shoppingList!.entries) {
+      text.write('\n\n${tr(category.key, locale)}');
+      for (final entry in category.value) {
+        text.write('\n• ${tr(entry.name, locale)} — ${entry.quantity}');
+      }
+    }
+
+    var message = l10n.shoppingListCopied;
+    try {
+      await Clipboard.setData(ClipboardData(text: text.toString()));
+    } on PlatformException {
+      message = l10n.shoppingListCopyFailed;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -161,6 +185,14 @@ class _StepShoppingListState extends State<StepShoppingList> {
           ),
         ),
         const SizedBox(height: 14),
+        if (_totalItems > 0) ...[
+          OutlinedButton.icon(
+            onPressed: _copyShoppingList,
+            icon: const Icon(Icons.copy_outlined, size: 18),
+            label: Text(l10n.copyShoppingList),
+          ),
+          const SizedBox(height: 14),
+        ],
 
         // ─── Progress bar ────────────────────────────────────
         Container(

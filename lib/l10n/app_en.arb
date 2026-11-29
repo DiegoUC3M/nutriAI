@@ -153,6 +153,9 @@
     }
   },
   "estimatedQuantities": "Estimated quantities based on your diet",
+  "copyShoppingList": "Copy shopping list",
+  "shoppingListCopied": "Shopping list copied",
+  "shoppingListCopyFailed": "Couldn't copy the shopping list",
   "uncheckAll": "Uncheck all",
   "purchasedProgress": "{checked} / {total} purchased",
   "@purchasedProgress": {
