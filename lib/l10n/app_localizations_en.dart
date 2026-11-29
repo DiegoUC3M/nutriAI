@@ -398,6 +398,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get estimatedQuantities => 'Estimated quantities based on your diet';
 
   @override
+  String get copyShoppingList => 'Copy shopping list';
+
+  @override
+  String get shoppingListCopied => 'Shopping list copied';
+
+  @override
+  String get shoppingListCopyFailed => 'Couldn\'t copy the shopping list';
+
+  @override
   String get uncheckAll => 'Uncheck all';
 
   @override

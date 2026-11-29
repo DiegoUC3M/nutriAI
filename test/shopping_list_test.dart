@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_app/l10n/app_localizations.dart';
 import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
@@ -120,6 +121,79 @@ void main() {
       expect(find.text('0 / 2 comprados'), findsOneWidget);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(StepShoppingList.checkedItemsPrefsKey), isNull);
+    });
+
+    for (final (language, button, eggs, feedback, expected) in [
+      (
+        'es',
+        'Copiar lista de la compra',
+        'Huevos',
+        'Lista de la compra copiada',
+        'Lista de la compra\n\n🥩 Proteínas\n• Huevos — 5 unidades\n\n'
+            '🌾 Carbohidratos\n• Arroz — 80 g',
+      ),
+      (
+        'en',
+        'Copy shopping list',
+        'Eggs',
+        'Shopping list copied',
+        'Shopping List\n\n🥩 Proteins\n• Eggs — 5 units\n\n'
+            '🌾 Carbohydrates\n• Rice — 80 g',
+      ),
+    ]) {
+      testWidgets('copies the full localized shopping list ($language)', (
+        tester,
+      ) async {
+        SharedPreferences.setMockInitialValues({});
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final calls = <MethodCall>[];
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') calls.add(call);
+          return null;
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: StepShoppingList(dietDays: eggsDiet)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(eggs));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(button));
+        await tester.pumpAndSettle();
+
+        expect(calls.single.arguments, {'text': expected});
+        expect(find.text(feedback), findsOneWidget);
+        expect(find.byIcon(Icons.check), findsOneWidget);
+      });
+    }
+
+    testWidgets('reports clipboard errors', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          throw PlatformException(code: 'unavailable');
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      await tester.pumpWidget(shoppingList(eggsDiet));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copiar lista de la compra'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No se pudo copiar la lista de la compra'), findsOneWidget);
     });
   });
 }

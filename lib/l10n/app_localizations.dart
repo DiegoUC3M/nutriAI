@@ -812,6 +812,24 @@ abstract class AppLocalizations {
   /// **'Estimated quantities based on your diet'**
   String get estimatedQuantities;
 
+  /// No description provided for @copyShoppingList.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy shopping list'**
+  String get copyShoppingList;
+
+  /// No description provided for @shoppingListCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Shopping list copied'**
+  String get shoppingListCopied;
+
+  /// No description provided for @shoppingListCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t copy the shopping list'**
+  String get shoppingListCopyFailed;
+
   /// No description provided for @uncheckAll.
   ///
   /// In en, this message translates to:
