@@ -98,6 +98,11 @@ void main() {
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
     }
+    expect(find.text('DÍAS'), findsOneWidget);
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(1);
+    await tester.pump();
+    expect(find.text('DÍA'), findsOneWidget);
+    expect(find.text('DÍAS'), findsNothing);
     tester.widget<Slider>(find.byType(Slider)).onChanged!(2);
     await tester.pump();
     await tester.tap(find.text('Continuar'));

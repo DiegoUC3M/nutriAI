@@ -104,7 +104,12 @@
 
   "howManyDays": "How many days?",
   "daysSubtitle": "Choose your diet plan duration. Maximum 30 days.",
-  "daysUnit": "DAYS",
+  "daysUnit": "{count, plural, =1{DAY} other{DAYS}}",
+  "@daysUnit": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
   "oneDay": "1 day",
   "thirtyDays": "30 days",
   "quickAccess": "Quick access",
@@ -145,7 +150,7 @@
   "noResults": "No results",
 
   "generateDietFirst": "Generate a diet first",
-  "daysAndIngredients": "{days} days · {items} ingredients",
+  "daysAndIngredients": "{days, plural, =1{1 day} other{{days} days}} · {items, plural, =1{1 ingredient} other{{items} ingredients}}",
   "@daysAndIngredients": {
     "placeholders": {
       "days": { "type": "int" },

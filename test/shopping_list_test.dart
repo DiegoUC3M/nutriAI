@@ -37,6 +37,59 @@ void main() {
     expect(find.text('5 unidades'), findsOneWidget);
   });
 
+  for (final (language, singular, mixed, plural) in [
+    (
+      'es',
+      '1 día · 1 ingrediente',
+      '1 día · 2 ingredientes',
+      '2 días · 2 ingredientes',
+    ),
+    (
+      'en',
+      '1 day · 1 ingredient',
+      '1 day · 2 ingredients',
+      '2 days · 2 ingredients',
+    ),
+  ]) {
+    testWidgets('pluralizes day and ingredient counts ($language)', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      const eggs = MealItem('Huevos (250g)', 0, 0, 0, 0, grams: 250);
+      const rice = MealItem('Arroz (80g)', 0, 0, 0, 0, grams: 80);
+      const eggsOnly = Meal(name: 'Desayuno', items: [eggs]);
+      const eggsAndRice = Meal(name: 'Desayuno', items: [eggs, rice]);
+      Widget shoppingList(List<DietDay> diet) => MaterialApp(
+        locale: Locale(language),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: StepShoppingList(dietDays: diet)),
+      );
+
+      await tester.pumpWidget(
+        shoppingList(const [
+          DietDay(dayNumber: 1, meals: [eggsOnly]),
+        ]),
+      );
+      expect(find.text(singular), findsOneWidget);
+
+      await tester.pumpWidget(
+        shoppingList(const [
+          DietDay(dayNumber: 1, meals: [eggsAndRice]),
+        ]),
+      );
+      expect(find.text(mixed), findsOneWidget);
+
+      await tester.pumpWidget(
+        shoppingList(const [
+          DietDay(dayNumber: 1, meals: [eggsOnly]),
+          DietDay(dayNumber: 2, meals: [eggsAndRice]),
+        ]),
+      );
+      expect(find.text(plural), findsOneWidget);
+    });
+  }
+
   group('Shopping list progress', () {
     const eggsDiet = [
       DietDay(
