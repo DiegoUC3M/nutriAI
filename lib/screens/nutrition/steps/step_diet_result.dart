@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
 import '../../../theme/app_theme.dart';
+import '../../../utils/meal_planner.dart';
 import '../nutrition_flow_screen.dart';
 
 class StepDietResult extends StatefulWidget {
   final List<DietDay>? dietDays;
+  final MealPlanConfig? planConfig;
   final bool isGenerating;
   final String? loadingMessage;
   final VoidCallback onRegenerate;
@@ -15,6 +17,7 @@ class StepDietResult extends StatefulWidget {
   const StepDietResult({
     super.key,
     required this.dietDays,
+    this.planConfig,
     required this.isGenerating,
     this.loadingMessage,
     required this.onRegenerate,
@@ -42,6 +45,7 @@ class _StepDietResultState extends State<StepDietResult> {
 
     final days = widget.dietDays!;
     final currentDay = days[_selectedDay];
+    final config = widget.planConfig;
 
     return Column(
       children: [
@@ -104,32 +108,39 @@ class _StepDietResultState extends State<StepDietResult> {
             border: Border.all(color: AppColors.surfaceLight),
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _MacroBadge(
-                label: l10n.caloriesLabel,
-                value: '${currentDay.totalCalories}',
-                unit: 'kcal',
-                color: AppColors.primary,
-              ),
-              _MacroBadge(
-                label: l10n.proteinLabel,
-                value: '${currentDay.totalProtein.round()}',
-                unit: 'g',
-                color: AppColors.secondary,
-              ),
-              _MacroBadge(
-                label: l10n.carbsLabel,
-                value: '${currentDay.totalCarbs.round()}',
-                unit: 'g',
-                color: AppColors.primaryLight,
-              ),
-              _MacroBadge(
-                label: l10n.fatLabel,
-                value: '${currentDay.totalFat.round()}',
-                unit: 'g',
-                color: AppColors.warning,
-              ),
+              for (final badge in [
+                _MacroBadge(
+                  label: l10n.caloriesLabel,
+                  value: currentDay.totalCalories,
+                  target: config?.targetCalories,
+                  unit: 'kcal',
+                  color: AppColors.primary,
+                ),
+                _MacroBadge(
+                  label: l10n.proteinLabel,
+                  value: currentDay.totalProtein.round(),
+                  target: config?.targetProtein.round(),
+                  unit: 'g',
+                  color: AppColors.secondary,
+                ),
+                _MacroBadge(
+                  label: l10n.carbsLabel,
+                  value: currentDay.totalCarbs.round(),
+                  target: config?.targetCarbs.round(),
+                  unit: 'g',
+                  color: AppColors.primaryLight,
+                ),
+                _MacroBadge(
+                  label: l10n.fatLabel,
+                  value: currentDay.totalFat.round(),
+                  target: config?.targetFat.round(),
+                  unit: 'g',
+                  color: AppColors.warning,
+                ),
+              ])
+                Expanded(child: badge),
             ],
           ),
         ),
@@ -297,25 +308,51 @@ class _StepDietResultState extends State<StepDietResult> {
 
 class _MacroBadge extends StatelessWidget {
   final String label;
-  final String value;
+  final int value;
+  final int? target;
   final String unit;
   final Color color;
 
   const _MacroBadge({
     required this.label,
     required this.value,
+    required this.target,
     required this.unit,
     required this.color,
   });
 
   @override
   Widget build(BuildContext context) {
+    final targetValue = target;
     return Column(
       children: [
-        Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.textMuted)),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textMuted,
+          ),
+        ),
         const SizedBox(height: 4),
-        Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
+        Text(
+          '$value',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
+        ),
         Text(unit, style: const TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+        if (targetValue != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            AppLocalizations.of(context)!.dailyMacroTarget(targetValue),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+          ),
+        ],
       ],
     );
   }

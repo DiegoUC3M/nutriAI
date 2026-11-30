@@ -75,9 +75,10 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     try {
       final saved = jsonDecode(json);
       final list = (saved is List ? saved : saved['diet']) as List;
-      final config = saved is List
+      final configJson = saved is List ? null : saved['config'];
+      final config = configJson == null
           ? null
-          : MealPlanConfig.fromJson(saved['config'] as Map<String, dynamic>);
+          : MealPlanConfig.fromJson(configJson as Map<String, dynamic>);
       final days = list.map((d) => DietDay.fromJson(d as Map<String, dynamic>)).toList();
       if (!mounted || days.isEmpty) return;
       setState(() {
@@ -476,6 +477,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
                   )
                 : StepDietResult(
                     dietDays: _dietResult,
+                    planConfig: savedPlanConfig,
                     isGenerating: _isGenerating,
                     loadingMessage: _loadingMessage,
                     onRegenerate: () {

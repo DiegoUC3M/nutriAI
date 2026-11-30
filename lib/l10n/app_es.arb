@@ -118,6 +118,7 @@
 
   "dayN": "Día {n}",
   "caloriesLabel": "Calorías",
+  "dailyMacroTarget": "Objetivo: {value}",
   "regenerate": "Regenerar",
   "regenerateDesc": "Mismos ajustes, nueva dieta",
   "restartFlow": "Preferencias",
