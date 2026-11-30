@@ -64,7 +64,7 @@ class StepDaysSelection extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    l10n.daysUnit,
+                    l10n.daysUnit(days),
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,

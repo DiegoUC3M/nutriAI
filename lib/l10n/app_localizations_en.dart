@@ -294,7 +294,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daysSubtitle => 'Choose your diet plan duration. Maximum 30 days.';
 
   @override
-  String get daysUnit => 'DAYS';
+  String daysUnit(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'DAYS',
+      one: 'DAY',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get oneDay => '1 day';
@@ -391,7 +399,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String daysAndIngredients(int days, int items) {
-    return '$days days · $items ingredients';
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days',
+      one: '1 day',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      items,
+      locale: localeName,
+      other: '$items ingredients',
+      one: '1 ingredient',
+    );
+    return '$_temp0 · $_temp1';
   }
 
   @override

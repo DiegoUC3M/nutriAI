@@ -635,8 +635,8 @@ abstract class AppLocalizations {
   /// No description provided for @daysUnit.
   ///
   /// In en, this message translates to:
-  /// **'DAYS'**
-  String get daysUnit;
+  /// **'{count, plural, =1{DAY} other{DAYS}}'**
+  String daysUnit(int count);
 
   /// No description provided for @oneDay.
   ///
@@ -803,7 +803,7 @@ abstract class AppLocalizations {
   /// No description provided for @daysAndIngredients.
   ///
   /// In en, this message translates to:
-  /// **'{days} days · {items} ingredients'**
+  /// **'{days, plural, =1{1 day} other{{days} days}} · {items, plural, =1{1 ingredient} other{{items} ingredients}}'**
   String daysAndIngredients(int days, int items);
 
   /// No description provided for @estimatedQuantities.

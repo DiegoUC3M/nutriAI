@@ -99,7 +99,7 @@
 
   "howManyDays": "¿Cuántos días?",
   "daysSubtitle": "Elige la duración de tu plan de dieta. Máximo 30 días.",
-  "daysUnit": "DÍAS",
+  "daysUnit": "{count, plural, =1{DÍA} other{DÍAS}}",
   "oneDay": "1 día",
   "thirtyDays": "30 días",
   "quickAccess": "Acceso rápido",
@@ -130,7 +130,7 @@
   "noResults": "Sin resultados",
 
   "generateDietFirst": "Genera una dieta primero",
-  "daysAndIngredients": "{days} días · {items} ingredientes",
+  "daysAndIngredients": "{days, plural, =1{1 día} other{{days} días}} · {items, plural, =1{1 ingrediente} other{{items} ingredientes}}",
   "estimatedQuantities": "Cantidades estimadas en base a tu dieta",
   "copyShoppingList": "Copiar lista de la compra",
   "shoppingListCopied": "Lista de la compra copiada",
