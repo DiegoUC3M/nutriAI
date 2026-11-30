@@ -734,6 +734,12 @@ abstract class AppLocalizations {
   /// **'Calories'**
   String get caloriesLabel;
 
+  /// No description provided for @dailyMacroTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Target: {value}'**
+  String dailyMacroTarget(int value);
+
   /// No description provided for @regenerate.
   ///
   /// In en, this message translates to:

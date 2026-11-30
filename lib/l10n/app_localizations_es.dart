@@ -367,6 +367,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get caloriesLabel => 'Calorías';
 
   @override
+  String dailyMacroTarget(int value) {
+    return 'Objetivo: $value';
+  }
+
+  @override
   String get regenerate => 'Regenerar';
 
   @override

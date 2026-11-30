@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_app/l10n/app_localizations.dart';
@@ -74,6 +76,11 @@ void main() {
     expect(find.text('Día 1'), findsOneWidget);
     expect(find.text('Regenerar'), findsOneWidget);
     expect(find.text('Compra'), findsOneWidget);
+    expect(find.text('${capturedDiet!.first.totalCalories}'), findsOneWidget);
+    expect(find.text('Objetivo: 2543'), findsOneWidget);
+    expect(find.text('Objetivo: 126'), findsOneWidget);
+    expect(find.text('Objetivo: 332'), findsOneWidget);
+    expect(find.text('Objetivo: 79'), findsOneWidget);
   });
 
   testWidgets('Regenerating after reload keeps the saved plan settings', (
@@ -125,4 +132,98 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('saved_diet'), contains('"allergies":["Pescado"]'));
   });
+
+  testWidgets('Reloaded targets stay fixed as daily totals change', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'saved_diet': jsonEncode({
+        'diet': _savedDays,
+        'config': {
+          'targetProtein': 123,
+          'targetCarbs': 234,
+          'targetFat': 45,
+          'days': 2,
+          'mealsPerDay': 3,
+          'varietyLevel': 'medium',
+          'favorites': [],
+          'allergies': [],
+          'allergyExceptions': [],
+          'disliked': [],
+        },
+      }),
+    });
+    await _openSavedPlan(tester);
+
+    const targets = [
+      'Target: 1833',
+      'Target: 123',
+      'Target: 234',
+      'Target: 45',
+    ];
+    const firstDayTotals = ['1234', '83', '187', '22'];
+    const secondDayTotals = ['1379', '96', '208', '31'];
+    for (final text in [...targets, ...firstDayTotals]) {
+      expect(find.text(text), findsOneWidget);
+    }
+
+    await tester.tap(find.text('Day 2'));
+    await tester.pumpAndSettle();
+
+    for (final text in [...targets, ...secondDayTotals]) {
+      expect(find.text(text), findsOneWidget);
+    }
+    for (final text in firstDayTotals) {
+      expect(find.text(text), findsNothing);
+    }
+  });
+
+  for (final saved in [
+    _savedDays,
+    {'diet': _savedDays},
+  ]) {
+    testWidgets(
+      'Saved plan without config shows totals only (${saved is List ? 'list' : 'object'})',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'saved_diet': jsonEncode(saved),
+        });
+        await _openSavedPlan(tester);
+
+        for (final text in ['Day 1', '1234', '83', '187', '22']) {
+          expect(find.text(text), findsOneWidget);
+        }
+        expect(find.textContaining('Target:'), findsNothing);
+      },
+    );
+  }
+}
+
+final _savedDays = const [
+  DietDay(
+    dayNumber: 1,
+    meals: [
+      Meal(name: 'Desayuno', items: [MealItem('Avena', 187, 83, 22, 1234)]),
+    ],
+  ),
+  DietDay(
+    dayNumber: 2,
+    meals: [
+      Meal(name: 'Desayuno', items: [MealItem('Avena', 208, 96, 31, 1379)]),
+    ],
+  ),
+].map((day) => day.toJson()).toList();
+
+Future<void> _openSavedPlan(WidgetTester tester) async {
+  await tester.binding.setSurfaceSize(const Size(800, 900));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    const MaterialApp(
+      locale: Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: NutritionFlowScreen(),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
