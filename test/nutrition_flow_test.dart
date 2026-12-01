@@ -4,9 +4,56 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_app/l10n/app_localizations.dart';
 import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
+import 'package:gym_app/screens/nutrition/steps/step_allergies.dart';
+import 'package:gym_app/widgets/main_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('System Back steps through the visible nutrition wizard', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      const MaterialApp(
+        locale: Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: MainShell(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Lactose'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text("What don't you like?"), findsOneWidget);
+
+    await tester.tap(find.text('SHOPPING'));
+    await tester.pumpAndSettle();
+    expect(await tester.binding.handlePopRoute(), isFalse);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('NUTRITION'));
+    await tester.pumpAndSettle();
+    expect(find.text("What don't you like?"), findsOneWidget);
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('What do you like to eat?'), findsOneWidget);
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('Do you have allergies?'), findsOneWidget);
+    expect(
+      tester.widget<StepAllergies>(find.byType(StepAllergies)).allergies,
+      contains('Lactosa'),
+    );
+    expect(await tester.binding.handlePopRoute(), isFalse);
+  });
+
   testWidgets('Full nutrition flow generates diet', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.binding.setSurfaceSize(const Size(800, 900));

@@ -17,10 +17,16 @@ import 'steps/step_diet_result.dart';
 import 'steps/step_shopping_list.dart';
 
 class NutritionFlowScreen extends StatefulWidget {
+  final bool isActive;
   final ValueChanged<List<DietDay>?>? onDietChanged;
   final VoidCallback? onGoToShoppingList;
 
-  const NutritionFlowScreen({super.key, this.onDietChanged, this.onGoToShoppingList});
+  const NutritionFlowScreen({
+    super.key,
+    this.isActive = true,
+    this.onDietChanged,
+    this.onGoToShoppingList,
+  });
 
   @override
   State<NutritionFlowScreen> createState() => _NutritionFlowScreenState();
@@ -334,12 +340,24 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canGoBack = _currentStep > 0 && _currentStep < _totalSteps - 1;
+    final handlesSystemBack = widget.isActive && canGoBack;
+    return PopScope<Object?>(
+      canPop: !handlesSystemBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && handlesSystemBack) _prevStep();
+      },
+      child: _buildScaffold(context, canGoBack: canGoBack),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context, {required bool canGoBack}) {
     final l10n = AppLocalizations.of(context)!;
     final savedPlanConfig = _savedPlanConfig;
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.appTitle),
-        leading: _currentStep > 0 && _currentStep < 6
+        leading: canGoBack
             ? IconButton(
                 icon: const Icon(Icons.arrow_back),
                 onPressed: _prevStep,
