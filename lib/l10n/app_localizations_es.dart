@@ -436,6 +436,13 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo copiar la lista de la compra';
 
   @override
+  String get showOnlyPendingShoppingItems => 'Mostrar solo lo que falta';
+
+  @override
+  String get allShoppingItemsPurchased =>
+      'Ya has comprado todo lo de la lista.';
+
+  @override
   String get uncheckAll => 'Desmarcar todo';
 
   @override

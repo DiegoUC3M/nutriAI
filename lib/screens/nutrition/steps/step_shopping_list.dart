@@ -25,6 +25,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
   Map<String, List<_ShoppingEntry>>? _shoppingList;
   int _totalItems = 0;
   String? _dietSignature;
+  bool _showOnlyPending = false;
 
   @override
   void didUpdateWidget(covariant StepShoppingList oldWidget) {
@@ -139,6 +140,19 @@ class _StepShoppingListState extends State<StepShoppingList> {
     _buildList();
     final checkedCount = _checkedItems.length;
     final progress = _totalItems > 0 ? checkedCount / _totalItems : 0.0;
+    final categories = _shoppingList!.entries;
+    final visibleCategories = _showOnlyPending
+        ? categories
+            .map(
+              (category) => MapEntry(
+                category.key,
+                category.value
+                    .where((entry) => !_checkedItems.contains(entry.name))
+                    .toList(),
+              ),
+            )
+            .where((category) => category.value.isNotEmpty)
+        : categories;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
@@ -251,10 +265,32 @@ class _StepShoppingListState extends State<StepShoppingList> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        if (_totalItems > 0) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilterChip(
+              label: Text(l10n.showOnlyPendingShoppingItems),
+              selected: _showOnlyPending,
+              onSelected: (selected) =>
+                  setState(() => _showOnlyPending = selected),
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+
+        if (_showOnlyPending && progress == 1.0)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              l10n.allShoppingItemsPurchased,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+          ),
 
         // ─── Shopping categories ─────────────────────────────
-        ..._shoppingList!.entries.map((category) {
+        ...visibleCategories.map((category) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
