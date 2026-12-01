@@ -62,6 +62,7 @@ class _MainShellState extends State<MainShell> {
         index: _currentTab,
         children: [
           NutritionFlowScreen(
+            isActive: _currentTab == 0,
             onDietChanged: (diet) => setState(() => _dietResult = diet),
             onGoToShoppingList: () => setState(() => _currentTab = 1),
           ),
