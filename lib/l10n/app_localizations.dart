@@ -836,6 +836,18 @@ abstract class AppLocalizations {
   /// **'Couldn\'t copy the shopping list'**
   String get shoppingListCopyFailed;
 
+  /// No description provided for @showOnlyPendingShoppingItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Show only items left to buy'**
+  String get showOnlyPendingShoppingItems;
+
+  /// No description provided for @allShoppingItemsPurchased.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve bought everything on this list.'**
+  String get allShoppingItemsPurchased;
+
   /// No description provided for @uncheckAll.
   ///
   /// In en, this message translates to:

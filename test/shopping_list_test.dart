@@ -176,11 +176,66 @@ void main() {
       expect(prefs.getString(StepShoppingList.checkedItemsPrefsKey), isNull);
     });
 
-    for (final (language, button, eggs, feedback, expected) in [
+    testWidgets('pending filter hides purchased items without clearing them', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(shoppingList(eggsDiet));
+      await tester.pumpAndSettle();
+
+      final filter = find.widgetWithText(FilterChip, 'Mostrar solo lo que falta');
+      final eggs = find.text('Huevos');
+      final rice = find.text('Arroz');
+      final proteinCategory = find.text('🥩 Proteínas');
+      final allPurchased = find.text('Ya has comprado todo lo de la lista.');
+
+      expect(tester.widget<FilterChip>(filter).selected, isFalse);
+      expect(eggs, findsOneWidget);
+      expect(rice, findsOneWidget);
+      await tester.tap(eggs);
+      await tester.pumpAndSettle();
+      expect(eggs, findsOneWidget);
+
+      await tester.tap(filter);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(filter).selected, isTrue);
+      expect(eggs, findsNothing);
+      expect(proteinCategory, findsNothing);
+      expect(rice, findsOneWidget);
+      expect(find.text('1 / 2 comprados'), findsOneWidget);
+      expect(allPurchased, findsNothing);
+
+      await tester.tap(rice);
+      await tester.pumpAndSettle();
+      expect(rice, findsNothing);
+      expect(allPurchased, findsOneWidget);
+      expect(find.text('2 / 2 comprados'), findsOneWidget);
+
+      await tester.tap(filter);
+      await tester.pumpAndSettle();
+      expect(eggs, findsOneWidget);
+      expect(rice, findsOneWidget);
+      expect(allPurchased, findsNothing);
+      expect(find.text('2 / 2 comprados'), findsOneWidget);
+
+      await tester.tap(filter);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Desmarcar todo'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(filter).selected, isTrue);
+      expect(eggs, findsOneWidget);
+      expect(rice, findsOneWidget);
+      expect(find.text('0 / 2 comprados'), findsOneWidget);
+    });
+
+    for (final (language, button, eggs, filter, feedback, expected) in [
       (
         'es',
         'Copiar lista de la compra',
         'Huevos',
+        'Mostrar solo lo que falta',
         'Lista de la compra copiada',
         'Lista de la compra\n\n🥩 Proteínas\n• Huevos — 5 unidades\n\n'
             '🌾 Carbohidratos\n• Arroz — 80 g',
@@ -189,12 +244,13 @@ void main() {
         'en',
         'Copy shopping list',
         'Eggs',
+        'Show only items left to buy',
         'Shopping list copied',
         'Shopping List\n\n🥩 Proteins\n• Eggs — 5 units\n\n'
             '🌾 Carbohydrates\n• Rice — 80 g',
       ),
     ]) {
-      testWidgets('copies the full localized shopping list ($language)', (
+      testWidgets('copies the full list even when filtered ($language)', (
         tester,
       ) async {
         SharedPreferences.setMockInitialValues({});
@@ -219,12 +275,14 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text(eggs));
         await tester.pumpAndSettle();
+        await tester.tap(find.text(filter));
+        await tester.pumpAndSettle();
+        expect(find.text(eggs), findsNothing);
         await tester.tap(find.text(button));
         await tester.pumpAndSettle();
 
         expect(calls.single.arguments, {'text': expected});
         expect(find.text(feedback), findsOneWidget);
-        expect(find.byIcon(Icons.check), findsOneWidget);
       });
     }
 
