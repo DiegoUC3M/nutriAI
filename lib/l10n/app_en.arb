@@ -57,6 +57,9 @@
   "favoritesInfoText": "If you don't select anything, all foods will have the same chance of appearing. The ones you mark here will appear more frequently.",
   "myFavorites": "My favorites",
   "openCategoryAndSelect": "Open each category and select",
+  "foodSearchLabel": "Search foods",
+  "clearFoodSearch": "Clear food search",
+  "foodSearchNoResults": "No matching foods",
 
   "dislikedTitle": "What don't you like?",
   "dislikedSubtitle": "These foods will never appear in your diet. If you don't want to discard anything, tap Continue.",

@@ -158,6 +158,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openCategoryAndSelect => 'Open each category and select';
 
   @override
+  String get foodSearchLabel => 'Search foods';
+
+  @override
+  String get clearFoodSearch => 'Clear food search';
+
+  @override
+  String get foodSearchNoResults => 'No matching foods';
+
+  @override
   String get dislikedTitle => 'What don\'t you like?';
 
   @override

@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../../data/food_database.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../../l10n/translations.dart';
 import '../../../theme/app_theme.dart';
 import 'food_pref_widgets.dart';
 
-class StepDisliked extends StatefulWidget {
+class StepDisliked extends StatelessWidget {
   final Set<String> disliked;
   final Set<String> allergies;
   final Set<String> allergyExceptions;
@@ -22,25 +20,11 @@ class StepDisliked extends StatefulWidget {
   });
 
   @override
-  State<StepDisliked> createState() => _StepDislikedState();
-}
-
-class _StepDislikedState extends State<StepDisliked> {
-  final _expandedGroups = <int>{};
-
-  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final locale = Localizations.localeOf(context);
-    final groups = filteredFoodGroups(widget.allergies, widget.allergyExceptions)
-        .map((g) {
-          final foods = g.foods.where((f) => !widget.excludedFoods.contains(f)).toList();
-          return FoodGroup(emoji: g.emoji, title: g.title, foods: foods);
-        })
-        .where((g) => g.foods.isNotEmpty)
-        .toList();
-    final totalDisliked = widget.disliked.length;
+    final totalDisliked = disliked.length;
     return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,24 +89,14 @@ class _StepDislikedState extends State<StepDisliked> {
                 : null,
           ),
           const SizedBox(height: 16),
-          for (var i = 0; i < groups.length; i++) ...[
-            ExpandableCategoryCard(
-              emoji: groups[i].emoji,
-              title: tr(groups[i].title, locale),
-              items: groups[i].foods,
-              selected: widget.disliked,
-              isExpanded: _expandedGroups.contains(i),
-              onExpand: () => setState(() {
-                if (_expandedGroups.contains(i)) {
-                  _expandedGroups.remove(i);
-                } else {
-                  _expandedGroups.add(i);
-                }
-              }),
-              onChanged: widget.onDislikedChanged,
-            ),
-            const SizedBox(height: 8),
-          ],
+          FoodPreferencePicker(
+            allergies: allergies,
+            allergyExceptions: allergyExceptions,
+            excludedFoods: excludedFoods,
+            selected: disliked,
+            selectedColor: AppColors.error,
+            onChanged: onDislikedChanged,
+          ),
           const SizedBox(height: 80),
         ],
       ),

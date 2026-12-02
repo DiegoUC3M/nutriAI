@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../data/food_database.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
 import '../../../theme/app_theme.dart';
 
@@ -235,18 +237,135 @@ class CategoryCard extends StatelessWidget {
   }
 }
 
-class ExpandableCategoryCard extends StatelessWidget {
+class FoodPreferencePicker extends StatefulWidget {
+  const FoodPreferencePicker({
+    super.key,
+    required this.allergies,
+    required this.allergyExceptions,
+    required this.excludedFoods,
+    required this.selected,
+    required this.selectedColor,
+    required this.onChanged,
+  });
+
+  final Set<String> allergies;
+  final Set<String> allergyExceptions;
+  final Set<String> excludedFoods;
+  final Set<String> selected;
+  final Color selectedColor;
+  final ValueChanged<Set<String>> onChanged;
+
+  @override
+  State<FoodPreferencePicker> createState() => _FoodPreferencePickerState();
+}
+
+class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
+  static const _accentedLetters = {
+    'á': 'a',
+    'é': 'e',
+    'í': 'i',
+    'ó': 'o',
+    'ú': 'u',
+    'ü': 'u',
+    'ñ': 'n',
+  };
+  static final _accents = RegExp('[áéíóúüñ]');
+  static final _combiningMarks = RegExp(r'[\u0300-\u036f]');
+
+  final _expandedGroups = <String>{};
+  final _searchController = TextEditingController();
+
+  static String _normalize(String text) => text
+      .toLowerCase()
+      .replaceAll(_combiningMarks, '')
+      .replaceAllMapped(_accents, (match) => _accentedLetters[match[0]]!);
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context);
+    final query = _normalize(_searchController.text.trim());
+    final isSearching = query.isNotEmpty;
+    final groups = filteredFoodGroups(widget.allergies, widget.allergyExceptions)
+        .map((group) => FoodGroup(
+              emoji: group.emoji,
+              title: group.title,
+              foods: group.foods.where((food) {
+                return !widget.excludedFoods.contains(food) &&
+                    (!isSearching || _normalize(tr(food, locale)).contains(query));
+              }).toList(),
+            ))
+        .where((group) => group.foods.isNotEmpty)
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _searchController,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: l10n.foodSearchLabel,
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _searchController.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: l10n.clearFoodSearch,
+                    onPressed: () => setState(_searchController.clear),
+                    icon: const Icon(Icons.clear),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (isSearching && groups.isEmpty)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              l10n.foodSearchNoResults,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+          ),
+        for (final group in groups) ...[
+          _ExpandableCategoryCard(
+            emoji: group.emoji,
+            title: tr(group.title, locale),
+            items: group.foods,
+            selected: widget.selected,
+            isExpanded: isSearching || _expandedGroups.contains(group.title),
+            selectedColor: widget.selectedColor,
+            onExpand: isSearching
+                ? null
+                : () => setState(() {
+                    if (!_expandedGroups.remove(group.title)) {
+                      _expandedGroups.add(group.title);
+                    }
+                  }),
+            onChanged: widget.onChanged,
+          ),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+}
+
+class _ExpandableCategoryCard extends StatelessWidget {
   final String emoji;
   final String title;
   final List<String> items;
   final Set<String> selected;
   final bool isExpanded;
-  final VoidCallback onExpand;
+  final VoidCallback? onExpand;
   final ValueChanged<Set<String>> onChanged;
   final Color selectedColor;
 
-  const ExpandableCategoryCard({
-    super.key,
+  const _ExpandableCategoryCard({
     required this.emoji,
     required this.title,
     required this.items,
@@ -254,7 +373,7 @@ class ExpandableCategoryCard extends StatelessWidget {
     required this.isExpanded,
     required this.onExpand,
     required this.onChanged,
-    this.selectedColor = AppColors.error,
+    required this.selectedColor,
   });
 
   @override
@@ -307,11 +426,12 @@ class ExpandableCategoryCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  Icon(
-                    isExpanded ? Icons.expand_less : Icons.expand_more,
-                    color: AppColors.textMuted,
-                    size: 20,
-                  ),
+                  if (onExpand != null)
+                    Icon(
+                      isExpanded ? Icons.expand_less : Icons.expand_more,
+                      color: AppColors.textMuted,
+                      size: 20,
+                    ),
                 ],
               ),
             ),

@@ -368,6 +368,24 @@ abstract class AppLocalizations {
   /// **'Open each category and select'**
   String get openCategoryAndSelect;
 
+  /// No description provided for @foodSearchLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Search foods'**
+  String get foodSearchLabel;
+
+  /// No description provided for @clearFoodSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear food search'**
+  String get clearFoodSearch;
+
+  /// No description provided for @foodSearchNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching foods'**
+  String get foodSearchNoResults;
+
   /// No description provided for @dislikedTitle.
   ///
   /// In en, this message translates to:

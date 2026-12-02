@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_app/l10n/app_localizations.dart';
 import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
 import 'package:gym_app/screens/nutrition/steps/step_allergies.dart';
+import 'package:gym_app/screens/nutrition/steps/step_disliked.dart';
+import 'package:gym_app/screens/nutrition/steps/step_favorites.dart';
 import 'package:gym_app/widgets/main_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -52,6 +54,104 @@ void main() {
       contains('Lactosa'),
     );
     expect(await tester.binding.handlePopRoute(), isFalse);
+  });
+
+  testWidgets('Food search uses English names and preserves wizard selections', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(800, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        locale: Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: NutritionFlowScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Fish'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    final search = find.byType(TextField);
+    expect(find.text('Search foods'), findsOneWidget);
+    await tester.enterText(search, '  ChIcKeN  ');
+    await tester.pumpAndSettle();
+    expect(find.text('Chicken'), findsOneWidget);
+    expect(find.text('Pork'), findsNothing);
+    await tester.tap(find.text('Chicken'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(search, 'tuna');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching foods'), findsOneWidget);
+    expect(find.text('Tuna'), findsNothing);
+
+    await tester.tap(find.byTooltip('Clear food search'));
+    await tester.pumpAndSettle();
+    expect(find.text('No matching foods'), findsNothing);
+    expect(
+      tester.widget<StepFavorites>(find.byType(StepFavorites)).favorites,
+      {'Pollo'},
+    );
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.enterText(search, 'chicken');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching foods'), findsOneWidget);
+    expect(find.text('Chicken'), findsNothing);
+    await tester.enterText(search, 'pOrK');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pork'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<StepDisliked>(find.byType(StepDisliked)).disliked,
+      {'Cerdo'},
+    );
+  });
+
+  testWidgets('Spanish food search ignores accents and allows allergy exceptions', (
+    tester,
+  ) async {
+    final disliked = <String>{'Cerdo'};
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('es'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => StepDisliked(
+              disliked: disliked,
+              allergies: const {'Pescado'},
+              allergyExceptions: const {'Salmón'},
+              onDislikedChanged: (_) => setState(() {}),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final search = find.byType(TextField);
+    expect(find.text('Buscar alimentos'), findsOneWidget);
+    await tester.enterText(search, 'SALMON');
+    await tester.pumpAndSettle();
+    expect(find.text('Salmón'), findsOneWidget);
+    await tester.tap(find.text('Salmón'));
+    await tester.pumpAndSettle();
+    expect(disliked, {'Cerdo', 'Salmón'});
+
+    await tester.enterText(search, 'ATUN');
+    await tester.pumpAndSettle();
+    expect(find.text('No se encontraron alimentos'), findsOneWidget);
+    expect(find.text('Atún'), findsNothing);
+    expect(disliked, {'Cerdo', 'Salmón'});
   });
 
   testWidgets('Full nutrition flow generates diet', (tester) async {
