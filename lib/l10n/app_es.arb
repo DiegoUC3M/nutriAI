@@ -52,6 +52,9 @@
   "favoritesInfoText": "Si no seleccionas nada, todos los alimentos tendrán la misma probabilidad de aparecer. Los que marques aquí aparecerán con más frecuencia.",
   "myFavorites": "Mis favoritos",
   "openCategoryAndSelect": "Abre cada categoría y selecciona",
+  "foodSearchLabel": "Buscar alimentos",
+  "clearFoodSearch": "Borrar búsqueda de alimentos",
+  "foodSearchNoResults": "No se encontraron alimentos",
 
   "dislikedTitle": "¿Qué no te gusta?",
   "dislikedSubtitle": "Estos alimentos nunca aparecerán en tu dieta. Si no quieres descartar nada, pulsa Continuar.",

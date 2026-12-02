@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../../data/food_database.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../../l10n/translations.dart';
 import '../../../theme/app_theme.dart';
 import 'food_pref_widgets.dart';
 
-class StepFavorites extends StatefulWidget {
+class StepFavorites extends StatelessWidget {
   final Set<String> favorites;
   final Set<String> allergies;
   final Set<String> allergyExceptions;
@@ -22,25 +20,11 @@ class StepFavorites extends StatefulWidget {
   });
 
   @override
-  State<StepFavorites> createState() => _StepFavoritesState();
-}
-
-class _StepFavoritesState extends State<StepFavorites> {
-  final _expandedGroups = <int>{};
-
-  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final locale = Localizations.localeOf(context);
-    final groups = filteredFoodGroups(widget.allergies, widget.allergyExceptions)
-        .map((g) {
-          final foods = g.foods.where((f) => !widget.excludedFoods.contains(f)).toList();
-          return FoodGroup(emoji: g.emoji, title: g.title, foods: foods);
-        })
-        .where((g) => g.foods.isNotEmpty)
-        .toList();
-    final totalFavorites = widget.favorites.length;
+    final totalFavorites = favorites.length;
     return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,25 +89,14 @@ class _StepFavoritesState extends State<StepFavorites> {
                 : null,
           ),
           const SizedBox(height: 16),
-          for (var i = 0; i < groups.length; i++) ...[
-            ExpandableCategoryCard(
-              emoji: groups[i].emoji,
-              title: tr(groups[i].title, locale),
-              items: groups[i].foods,
-              selected: widget.favorites,
-              isExpanded: _expandedGroups.contains(i),
-              selectedColor: AppColors.secondary,
-              onExpand: () => setState(() {
-                if (_expandedGroups.contains(i)) {
-                  _expandedGroups.remove(i);
-                } else {
-                  _expandedGroups.add(i);
-                }
-              }),
-              onChanged: widget.onFavoritesChanged,
-            ),
-            const SizedBox(height: 8),
-          ],
+          FoodPreferencePicker(
+            allergies: allergies,
+            allergyExceptions: allergyExceptions,
+            excludedFoods: excludedFoods,
+            selected: favorites,
+            selectedColor: AppColors.secondary,
+            onChanged: onFavoritesChanged,
+          ),
           const SizedBox(height: 80),
         ],
       ),
