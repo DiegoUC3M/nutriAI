@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
 import '../../../theme/app_theme.dart';
@@ -31,6 +32,29 @@ class StepDietResult extends StatefulWidget {
 
 class _StepDietResultState extends State<StepDietResult> {
   int _selectedDay = 0;
+
+  Future<void> _copyDayPlan(DietDay day, int dayNumber) async {
+    final l10n = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context);
+    final text = StringBuffer(l10n.dayN(dayNumber));
+    for (final meal in day.meals) {
+      text.write('\n\n${tr(meal.name, locale)}');
+      for (final item in meal.items) {
+        text.write('\n• ${trMealItem(item.name, locale)}');
+      }
+    }
+
+    var message = l10n.dayPlanCopied;
+    try {
+      await Clipboard.setData(ClipboardData(text: text.toString()));
+    } on PlatformException {
+      message = l10n.dayPlanCopyFailed;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -142,6 +166,18 @@ class _StepDietResultState extends State<StepDietResult> {
               ])
                 Expanded(child: badge),
             ],
+          ),
+        ),
+
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              onPressed: () => _copyDayPlan(currentDay, _selectedDay + 1),
+              icon: const Icon(Icons.copy_outlined, size: 18),
+              label: Text(l10n.copyDayPlan),
+            ),
           ),
         ),
 

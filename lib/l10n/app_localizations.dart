@@ -770,6 +770,24 @@ abstract class AppLocalizations {
   /// **'Target: {value}'**
   String dailyMacroTarget(int value);
 
+  /// No description provided for @copyDayPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy day plan'**
+  String get copyDayPlan;
+
+  /// No description provided for @dayPlanCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Day plan copied'**
+  String get dayPlanCopied;
+
+  /// No description provided for @dayPlanCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t copy the day plan'**
+  String get dayPlanCopyFailed;
+
   /// No description provided for @regenerate.
   ///
   /// In en, this message translates to:

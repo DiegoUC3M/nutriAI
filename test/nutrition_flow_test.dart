@@ -1,16 +1,103 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_app/l10n/app_localizations.dart';
 import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
 import 'package:gym_app/screens/nutrition/steps/step_allergies.dart';
+import 'package:gym_app/screens/nutrition/steps/step_diet_result.dart';
 import 'package:gym_app/screens/nutrition/steps/step_disliked.dart';
 import 'package:gym_app/screens/nutrition/steps/step_favorites.dart';
 import 'package:gym_app/widgets/main_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  group('Copy selected day plan', () {
+    const days = [
+      DietDay(
+        dayNumber: 1,
+        meals: [
+          Meal(name: 'Desayuno', items: [MealItem('Avena (50g)', 0, 0, 0, 0)]),
+        ],
+      ),
+      DietDay(
+        dayNumber: 2,
+        meals: [
+          Meal(
+            name: 'Desayuno',
+            items: [MealItem('Huevos (120g)', 0, 0, 0, 0)],
+          ),
+          Meal(
+            name: 'Almuerzo',
+            items: [
+              MealItem('Pollo a la plancha (150g)', 0, 0, 0, 0),
+              MealItem('Arroz (80g)', 0, 0, 0, 0),
+            ],
+          ),
+        ],
+      ),
+    ];
+
+    for (final (language, day, button, confirmation, expected) in [
+      (
+        'en',
+        'Day 2',
+        'Copy day plan',
+        'Day plan copied',
+        'Day 2\n\nBreakfast\n• Eggs (120g)\n\nLunch\n'
+            '• Chicken grilled (150g)\n• Rice (80g)',
+      ),
+      (
+        'es',
+        'Día 2',
+        'Copiar plan del día',
+        'Plan del día copiado',
+        'Día 2\n\nDesayuno\n• Huevos (120g)\n\nAlmuerzo\n'
+            '• Pollo a la plancha (150g)\n• Arroz (80g)',
+      ),
+    ]) {
+      testWidgets('copies only the selected day, grouped by meal ($language)', (
+        tester,
+      ) async {
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final clipboardWrites = <MethodCall>[];
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') clipboardWrites.add(call);
+          return null;
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: StepDietResult(
+                dietDays: days,
+                isGenerating: false,
+                onRegenerate: () {},
+                onNewDiet: null,
+                onGoToShoppingList: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(day));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(button));
+        await tester.pumpAndSettle();
+
+        expect(clipboardWrites.single.arguments, {'text': expected});
+        expect(find.text(confirmation), findsOneWidget);
+      });
+    }
+  });
+
   testWidgets('System Back steps through the visible nutrition wizard', (
     tester,
   ) async {
