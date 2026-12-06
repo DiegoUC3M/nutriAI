@@ -96,6 +96,46 @@ void main() {
         expect(find.text(confirmation), findsOneWidget);
       });
     }
+
+    testWidgets('meals remain reachable on a short result screen', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(480, 480));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: StepDietResult(
+              dietDays: days,
+              isGenerating: false,
+              onRegenerate: () {},
+              onNewDiet: null,
+              onGoToShoppingList: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Day 2'));
+      await tester.pumpAndSettle();
+
+      final copy = find.text('Copy day plan').hitTestable();
+      final meals = find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      );
+      expect(copy, findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Rice (80g)').hitTestable(),
+        30,
+        scrollable: meals,
+      );
+      expect(find.text('Rice (80g)').hitTestable(), findsOneWidget);
+      expect(copy, findsNothing);
+    });
   });
 
   testWidgets('System Back steps through the visible nutrition wizard', (

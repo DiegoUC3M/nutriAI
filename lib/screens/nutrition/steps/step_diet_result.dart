@@ -169,25 +169,23 @@ class _StepDietResultState extends State<StepDietResult> {
           ),
         ),
 
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: TextButton.icon(
-              onPressed: () => _copyDayPlan(currentDay, _selectedDay + 1),
-              icon: const Icon(Icons.copy_outlined, size: 18),
-              label: Text(l10n.copyDayPlan),
-            ),
-          ),
-        ),
-
         // Meals
         Expanded(
           child: ListView.builder(
             padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: currentDay.meals.length,
+            itemCount: currentDay.meals.length + 1,
             itemBuilder: (context, index) {
-              final meal = currentDay.meals[index];
+              if (index == 0) {
+                return Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton.icon(
+                    onPressed: () => _copyDayPlan(currentDay, _selectedDay + 1),
+                    icon: const Icon(Icons.copy_outlined, size: 18),
+                    label: Text(l10n.copyDayPlan),
+                  ),
+                );
+              }
+              final meal = currentDay.meals[index - 1];
               return _MealCard(meal: meal);
             },
           ),
