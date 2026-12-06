@@ -67,7 +67,7 @@ void main() {
       await enter(2, '0');
       expect(measurementError, findsNWidgets(2));
       await enter(0, '30');
-      await enter(1, '82.5');
+      await enter(1, english ? '82.5' : '70,5');
       expect(ageError, findsNothing);
       expect(measurementError, findsOneWidget);
       expect(canContinue(), isFalse);
@@ -83,13 +83,13 @@ void main() {
       expect(measurementError, findsOneWidget);
       expect(canContinue(), isFalse);
 
-      await enter(2, '180');
+      await enter(2, english ? '180' : '180,5');
       expect(measurementError, findsNothing);
       expect(preview, findsOneWidget);
       expect(canContinue(), isTrue);
       expect(
         tester.widget<StepMacrosConfig>(find.byType(StepMacrosConfig)).protein,
-        149,
+        english ? 149 : 127,
       );
       await tester.tap(continueButton);
       await tester.pumpAndSettle();

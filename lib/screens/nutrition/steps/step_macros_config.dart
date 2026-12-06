@@ -32,7 +32,7 @@ class AutoMacroInputs {
       parsedAge != null && parsedWeight != null && parsedHeight != null;
 
   static double? _positiveNumber(String input) {
-    final value = double.tryParse(input);
+    final value = double.tryParse(input.replaceAll(',', '.'));
     return value != null && value.isFinite && value > 0 ? value : null;
   }
 }
