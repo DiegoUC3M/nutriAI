@@ -36,6 +36,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
   PageController _pageController = PageController();
   int _currentStep = 0;
   static const int _totalSteps = 7;
+  static const int _macroStep = 3;
 
   // Datos del flujo
   final Set<String> _favoritesFoods = {};
@@ -52,25 +53,13 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
   // Auto macros data
   String _goal = 'maintain';
   String _sex = 'male';
-  int _age = 25;
-  double _weight = 70;
-  double _height = 170;
+  AutoMacroInputs _autoInputs = const AutoMacroInputs();
   String _activityLevel = 'moderate';
 
   @override
   void initState() {
     super.initState();
-    final result = MacroCalculator.calculate(
-      sex: _sex,
-      weightKg: _weight,
-      heightCm: _height,
-      age: _age,
-      activityLevel: _activityLevel,
-      goal: _goal,
-    );
-    _protein = result.protein;
-    _carbs = result.carbs;
-    _fat = result.fat;
+    _updateAutoMacros();
     _loadSavedDiet();
   }
 
@@ -113,21 +102,24 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     await prefs.remove(StepShoppingList.checkedItemsPrefsKey);
   }
 
-  void _recalculateAutoMacros() {
+  void _updateAutoMacros() {
     if (!_autoMacros) return;
+    final age = _autoInputs.parsedAge;
+    final weight = _autoInputs.parsedWeight;
+    final height = _autoInputs.parsedHeight;
+    if (age == null || weight == null || height == null) return;
+
     final result = MacroCalculator.calculate(
       sex: _sex,
-      weightKg: _weight,
-      heightCm: _height,
-      age: _age,
+      weightKg: weight,
+      heightCm: height,
+      age: age,
       activityLevel: _activityLevel,
       goal: _goal,
     );
-    setState(() {
-      _protein = result.protein;
-      _carbs = result.carbs;
-      _fat = result.fat;
-    });
+    _protein = result.protein;
+    _carbs = result.carbs;
+    _fat = result.fat;
   }
 
   // Días
@@ -143,7 +135,11 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
   bool _isGenerating = false;
   String? _loadingMessage;
 
+  bool get _canContinue =>
+      _currentStep != _macroStep || !_autoMacros || _autoInputs.isValid;
+
   void _nextStep() {
+    if (!_canContinue) return;
     if (_currentStep < _totalSteps - 1) {
       if (_currentStep == 0) {
         // Leaving allergies → remove stale favorites/disliked
@@ -432,14 +428,12 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
                         fat: _fat,
                         goal: _goal,
                         sex: _sex,
-                        age: _age,
-                        weight: _weight,
-                        height: _height,
+                        autoInputs: _autoInputs,
                         activityLevel: _activityLevel,
                         onAutoMacrosChanged: (v) {
                           _autoMacros = v;
                           if (v) {
-                            _recalculateAutoMacros();
+                            setState(_updateAutoMacros);
                           } else {
                             const protein = StepMacrosConfig.proteinRange;
                             const carbs = StepMacrosConfig.carbsRange;
@@ -456,27 +450,33 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
                         onFatChanged: (v) => setState(() => _fat = v),
                         onGoalChanged: (v) {
                           _goal = v;
-                          _recalculateAutoMacros();
+                          setState(_updateAutoMacros);
                         },
                         onSexChanged: (v) {
                           _sex = v;
-                          _recalculateAutoMacros();
+                          setState(_updateAutoMacros);
                         },
                         onAgeChanged: (v) {
-                          _age = v;
-                          _recalculateAutoMacros();
+                          setState(() {
+                            _autoInputs = _autoInputs.copyWith(age: v);
+                            _updateAutoMacros();
+                          });
                         },
                         onWeightChanged: (v) {
-                          _weight = v;
-                          _recalculateAutoMacros();
+                          setState(() {
+                            _autoInputs = _autoInputs.copyWith(weight: v);
+                            _updateAutoMacros();
+                          });
                         },
                         onHeightChanged: (v) {
-                          _height = v;
-                          _recalculateAutoMacros();
+                          setState(() {
+                            _autoInputs = _autoInputs.copyWith(height: v);
+                            _updateAutoMacros();
+                          });
                         },
                         onActivityChanged: (v) {
                           _activityLevel = v;
-                          _recalculateAutoMacros();
+                          setState(_updateAutoMacros);
                         },
                       ),
                       StepDaysSelection(
@@ -556,7 +556,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
                           ),
                         )
                       : ElevatedButton(
-                          onPressed: _nextStep,
+                          onPressed: _canContinue ? _nextStep : null,
                           child: Text(l10n.continueButton),
                         ),
                 ),

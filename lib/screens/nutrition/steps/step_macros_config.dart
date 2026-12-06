@@ -2,6 +2,41 @@ import 'package:flutter/material.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../theme/app_theme.dart';
 
+@immutable
+class AutoMacroInputs {
+  final String age;
+  final String weight;
+  final String height;
+
+  const AutoMacroInputs({
+    this.age = '25',
+    this.weight = '70',
+    this.height = '170',
+  });
+
+  AutoMacroInputs copyWith({String? age, String? weight, String? height}) =>
+      AutoMacroInputs(
+        age: age ?? this.age,
+        weight: weight ?? this.weight,
+        height: height ?? this.height,
+      );
+
+  int? get parsedAge {
+    final value = int.tryParse(age, radix: 10);
+    return value != null && value > 0 && value < 120 ? value : null;
+  }
+
+  double? get parsedWeight => _positiveNumber(weight);
+  double? get parsedHeight => _positiveNumber(height);
+  bool get isValid =>
+      parsedAge != null && parsedWeight != null && parsedHeight != null;
+
+  static double? _positiveNumber(String input) {
+    final value = double.tryParse(input.replaceAll(',', '.'));
+    return value != null && value.isFinite && value > 0 ? value : null;
+  }
+}
+
 class StepMacrosConfig extends StatelessWidget {
   static const proteinRange = (min: 50.0, max: 350.0);
   static const carbsRange = (min: 50.0, max: 500.0);
@@ -13,9 +48,7 @@ class StepMacrosConfig extends StatelessWidget {
   final double fat;
   final String goal;
   final String sex;
-  final int age;
-  final double weight;
-  final double height;
+  final AutoMacroInputs autoInputs;
   final String activityLevel;
 
   final ValueChanged<bool> onAutoMacrosChanged;
@@ -24,9 +57,9 @@ class StepMacrosConfig extends StatelessWidget {
   final ValueChanged<double> onFatChanged;
   final ValueChanged<String> onGoalChanged;
   final ValueChanged<String> onSexChanged;
-  final ValueChanged<int> onAgeChanged;
-  final ValueChanged<double> onWeightChanged;
-  final ValueChanged<double> onHeightChanged;
+  final ValueChanged<String> onAgeChanged;
+  final ValueChanged<String> onWeightChanged;
+  final ValueChanged<String> onHeightChanged;
   final ValueChanged<String> onActivityChanged;
 
   const StepMacrosConfig({
@@ -37,9 +70,7 @@ class StepMacrosConfig extends StatelessWidget {
     required this.fat,
     required this.goal,
     required this.sex,
-    required this.age,
-    required this.weight,
-    required this.height,
+    required this.autoInputs,
     required this.activityLevel,
     required this.onAutoMacrosChanged,
     required this.onProteinChanged,
@@ -157,46 +188,42 @@ class StepMacrosConfig extends StatelessWidget {
 
         // Edad, Peso, Altura
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: _NumberInput(
                 label: l10n.ageLabel,
-                value: age.toString(),
+                value: autoInputs.age,
                 unit: l10n.yearsUnit,
-                onChanged: (v) {
-                  final parsed = int.tryParse(v);
-                  if (parsed != null && parsed > 0 && parsed < 120) {
-                    onAgeChanged(parsed);
-                  }
-                },
+                errorText:
+                    autoInputs.parsedAge == null ? l10n.invalidMacroAge : null,
+                onChanged: onAgeChanged,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _NumberInput(
                 label: l10n.weightLabel,
-                value: weight.toStringAsFixed(0),
+                value: autoInputs.weight,
                 unit: l10n.kgUnit,
-                onChanged: (v) {
-                  final parsed = double.tryParse(v);
-                  if (parsed != null && parsed > 0) {
-                    onWeightChanged(parsed);
-                  }
-                },
+                decimal: true,
+                errorText: autoInputs.parsedWeight == null
+                    ? l10n.invalidMacroMeasurement
+                    : null,
+                onChanged: onWeightChanged,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _NumberInput(
                 label: l10n.heightLabel,
-                value: height.toStringAsFixed(0),
+                value: autoInputs.height,
                 unit: l10n.cmUnit,
-                onChanged: (v) {
-                  final parsed = double.tryParse(v);
-                  if (parsed != null && parsed > 0) {
-                    onHeightChanged(parsed);
-                  }
-                },
+                decimal: true,
+                errorText: autoInputs.parsedHeight == null
+                    ? l10n.invalidMacroMeasurement
+                    : null,
+                onChanged: onHeightChanged,
               ),
             ),
           ],
@@ -210,66 +237,68 @@ class StepMacrosConfig extends StatelessWidget {
           selected: activityLevel,
           onChanged: onActivityChanged,
         ),
-        const SizedBox(height: 28),
-
-        // Resultado calculado
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppColors.accent.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: AppColors.accent.withValues(alpha: 0.3),
-            ),
-          ),
-          child: Column(
-            children: [
-              Text(
-                l10n.yourCalculatedPlan,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textMuted,
-                  letterSpacing: 1,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '$_totalCalories kcal',
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.accent,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _MacroColumn(
-                    label: l10n.proteinLabel,
-                    grams: protein.round(),
-                    color: AppColors.secondary,
-                  ),
-                  _MacroColumn(
-                    label: l10n.carbsLabel,
-                    grams: carbs.round(),
-                    color: AppColors.primary,
-                  ),
-                  _MacroColumn(
-                    label: l10n.fatLabel,
-                    grams: fat.round(),
-                    color: AppColors.warning,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        if (autoInputs.isValid) ...[
+          const SizedBox(height: 28),
+          _buildCalculatedPlan(l10n),
+        ],
       ],
     );
   }
+
+  Widget _buildCalculatedPlan(AppLocalizations l10n) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: AppColors.accent.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(
+        color: AppColors.accent.withValues(alpha: 0.3),
+      ),
+    ),
+    child: Column(
+      children: [
+        Text(
+          l10n.yourCalculatedPlan,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textMuted,
+            letterSpacing: 1,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '$_totalCalories kcal',
+          style: const TextStyle(
+            fontSize: 32,
+            fontWeight: FontWeight.w800,
+            color: AppColors.accent,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _MacroColumn(
+              label: l10n.proteinLabel,
+              grams: protein.round(),
+              color: AppColors.secondary,
+            ),
+            _MacroColumn(
+              label: l10n.carbsLabel,
+              grams: carbs.round(),
+              color: AppColors.primary,
+            ),
+            _MacroColumn(
+              label: l10n.fatLabel,
+              grams: fat.round(),
+              color: AppColors.warning,
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 
   Widget _buildManualSection(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -484,12 +513,16 @@ class _NumberInput extends StatelessWidget {
   final String label;
   final String value;
   final String unit;
+  final String? errorText;
+  final bool decimal;
   final ValueChanged<String> onChanged;
 
   const _NumberInput({
     required this.label,
     required this.value,
     required this.unit,
+    required this.errorText,
+    this.decimal = false,
     required this.onChanged,
   });
 
@@ -509,13 +542,15 @@ class _NumberInput extends StatelessWidget {
         const SizedBox(height: 6),
         TextFormField(
           initialValue: value,
-          keyboardType: TextInputType.number,
+          keyboardType: TextInputType.numberWithOptions(decimal: decimal),
           style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 16,
             fontWeight: FontWeight.w700,
           ),
           decoration: InputDecoration(
+            errorText: errorText,
+            errorMaxLines: 3,
             suffixText: unit,
             suffixStyle: const TextStyle(
               color: AppColors.textMuted,

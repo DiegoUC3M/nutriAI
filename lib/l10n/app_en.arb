@@ -80,6 +80,8 @@
   "male": "♂ Male",
   "female": "♀ Female",
   "ageLabel": "Age",
+  "invalidMacroAge": "Enter 1–119.",
+  "invalidMacroMeasurement": "Enter a positive number.",
   "weightLabel": "Weight",
   "heightLabel": "Height",
   "yearsUnit": "years",

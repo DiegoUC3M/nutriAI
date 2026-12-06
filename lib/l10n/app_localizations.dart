@@ -494,6 +494,18 @@ abstract class AppLocalizations {
   /// **'Age'**
   String get ageLabel;
 
+  /// No description provided for @invalidMacroAge.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter 1–119.'**
+  String get invalidMacroAge;
+
+  /// No description provided for @invalidMacroMeasurement.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a positive number.'**
+  String get invalidMacroMeasurement;
+
   /// No description provided for @weightLabel.
   ///
   /// In en, this message translates to:
