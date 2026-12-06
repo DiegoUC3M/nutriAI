@@ -224,6 +224,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ageLabel => 'Age';
 
   @override
+  String get invalidMacroAge => 'Enter 1–119.';
+
+  @override
+  String get invalidMacroMeasurement => 'Enter a positive number.';
+
+  @override
   String get weightLabel => 'Weight';
 
   @override
