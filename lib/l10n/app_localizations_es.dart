@@ -387,6 +387,15 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get copyDayPlan => 'Copiar plan del día';
+
+  @override
+  String get dayPlanCopied => 'Plan del día copiado';
+
+  @override
+  String get dayPlanCopyFailed => 'No se pudo copiar el plan del día';
+
+  @override
   String get regenerate => 'Regenerar';
 
   @override
