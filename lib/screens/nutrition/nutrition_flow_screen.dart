@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/food_database.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/ad_service.dart';
+import '../../services/review_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/macro_calculator.dart';
 import '../../utils/meal_planner.dart';
@@ -322,6 +323,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
         });
         widget.onDietChanged?.call(_dietResult);
         _saveDiet(result, config);
+        ReviewService.instance.onPlanGenerated();
       } catch (e) {
         if (!mounted) return;
         debugPrint('Error generating diet: $e');
