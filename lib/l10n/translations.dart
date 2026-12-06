@@ -89,6 +89,7 @@ const _en = <String, String>{
   'Cuscús': 'Couscous',
   'Maíz': 'Corn',
   'Tortillas': 'Tortillas',
+  'Tortitas de arroz': 'Rice cakes',
   'Arroz integral': 'Brown rice',
   'Pasta integral': 'Whole wheat pasta',
   'Pan de centeno': 'Rye bread',
@@ -161,6 +162,7 @@ const _en = <String, String>{
   'Leche entera': 'Whole milk',
   'Leche semi': 'Semi-skimmed milk',
   'Kéfir': 'Kefir',
+  'Bebida de soja': 'Soy drink',
 
   // ── Allergen tags ──────────────────────────────────────────
   'Frutos secos': 'Nuts',

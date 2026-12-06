@@ -15,6 +15,9 @@ class AdService extends ChangeNotifier {
   static bool get _adsSupported =>
       !kIsWeb && (_isAndroid || defaultTargetPlatform == TargetPlatform.iOS);
 
+  /// Si esta plataforma puede mostrar anuncios (Android e iOS, nunca la web).
+  static bool get adsSupported => _adsSupported;
+
   // ── Banner Ad Unit IDs ──
   static const _bannerAndroidTest = 'ca-app-pub-3940256099942544/6300978111';
   static const _bannerIosTest     = 'ca-app-pub-3940256099942544/2934735716';
