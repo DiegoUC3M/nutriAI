@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../services/ad_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/emoji_font_warmup.dart';
 
 class SplashScreen extends StatefulWidget {
   final Widget nextScreen;
@@ -176,6 +177,9 @@ class _SplashScreenState extends State<SplashScreen>
                       ),
                     ),
                   ),
+
+                  // Web: empieza a descargar la fuente de emojis
+                  const EmojiFontWarmup(),
                 ],
               ),
             ),

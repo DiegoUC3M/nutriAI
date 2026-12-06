@@ -82,11 +82,17 @@ class _Portion {
   final List<double> perStep;
   final bool optional;
   final int maxSteps;
+  final int minServingSteps;
   late _MealBudget budget;
   int steps;
 
-  _Portion(this.food, double grams, {this.optional = false, double? maxGrams})
-    : perStep = [
+  _Portion(
+    this.food,
+    double grams, {
+    this.optional = false,
+    double? maxGrams,
+    double? minGrams,
+  })  : perStep = [
         food.proteinForGrams(stepGrams) * 4,
         food.carbsForGrams(stepGrams) * 4,
         food.fatForGrams(stepGrams) * 9,
@@ -100,11 +106,14 @@ class _Portion {
         },
         maxGrams == null ? 70 : (maxGrams / stepGrams).floor(),
       ),
+      minServingSteps = max(
+        food.category == FoodCategory.fat ? 1 : 4,
+        minGrams == null ? 0 : (minGrams / stepGrams).ceil(),
+      ),
       steps = (grams / stepGrams).round() {
-    if (!optional) steps = steps.clamp(minServingSteps, maxSteps);
+    if (!optional) steps = steps.clamp(min(minServingSteps, maxSteps), maxSteps);
   }
 
-  int get minServingSteps => food.category == FoodCategory.fat ? 1 : 4;
   double get grams => steps * stepGrams;
   double get caloriesPerStep => food.caloriesPer100g * (stepGrams / 100);
 }
@@ -150,8 +159,15 @@ const _slotConfigs = <int, List<_MealSlot>>{
 };
 
 // Alimentos aptos para desayuno
-const _breakfastCarbs = {'Avena', 'Pan integral', 'Tortillas', 'Pan de centeno'};
+const _breakfastCarbs = {
+  'Avena', 'Pan integral', 'Tortillas', 'Pan de centeno', 'Tortitas de arroz',
+};
 const _breakfastProteins = {'Huevos', 'Pavo', 'Claras de huevo'};
+
+// En el desayuno, el cereal no pasa de 2,5 raciones y la proteína no baja
+// de media ración (ni de una unidad, como un huevo).
+const _breakfastCarbMaxServings = 2.5;
+const _breakfastProteinMinServings = 0.5;
 
 // ─── Generador principal ─────────────────────────────────────────
 
@@ -210,7 +226,7 @@ class MealPlanner {
         }
 
         portionsByMeal.add(_initialPortions(
-          selections, config.targetCalories * slot.calorieFraction,
+          selections, config.targetCalories * slot.calorieFraction, slot.type,
         ));
       }
 
@@ -239,12 +255,11 @@ class MealPlanner {
     List<FoodItem> fats, List<FoodItem> fruits, List<FoodItem> dairy,
     MealPlanConfig config, Random rng, List<String> recentCarbs,
   ) {
-    // Carb de desayuno
+    // Un solo cereal de desayuno. Si no queda ninguno apto (alergias o
+    // descartes), no se pone arroz ni quinoa: los hidratos salen de la fruta.
     final bkCarbs = carbs.where((f) => _breakfastCarbs.contains(f.name)).toList();
     if (bkCarbs.isNotEmpty) {
       selections.add((_pick(bkCarbs, config.favorites, recentCarbs, config.varietyLevel, rng), 0));
-    } else if (carbs.isNotEmpty) {
-      selections.add((_pick(carbs, config.favorites, recentCarbs, config.varietyLevel, rng), 0));
     }
 
     // Proteína de desayuno
@@ -255,9 +270,12 @@ class MealPlanner {
       selections.add((_pick(proteins, config.favorites, [], config.varietyLevel, rng), 0));
     }
 
-    // Fruta o lácteo
+    // Fruta o lácteo (sin cereal, siempre fruta)
     if (dairy.isNotEmpty && rng.nextBool()) {
       selections.add((_pick(dairy, config.favorites, [], config.varietyLevel, rng), 0));
+      if (bkCarbs.isEmpty && fruits.isNotEmpty) {
+        selections.add((_pick(fruits, config.favorites, [], config.varietyLevel, rng), 0));
+      }
     } else if (fruits.isNotEmpty) {
       selections.add((_pick(fruits, config.favorites, [], config.varietyLevel, rng), 0));
     }
@@ -360,11 +378,43 @@ class MealPlanner {
   static List<_Portion> _initialPortions(
     List<(FoodItem, double)> selections,
     double targetCal,
+    _MealType type,
   ) {
     final currentCal = selections.fold(
         0.0, (s, e) => s + e.$1.caloriesForGrams(e.$2));
     final scale = (targetCal / max(currentCal, 1.0)).clamp(0.3, 3.0);
-    return [for (final (food, grams) in selections) _Portion(food, grams * scale)];
+    return [
+      for (final (food, grams) in selections)
+        _portionFor(food, grams * scale, type),
+    ];
+  }
+
+  static _Portion _portionFor(
+    FoodItem food,
+    double grams,
+    _MealType type, {
+    bool optional = false,
+  }) {
+    if (type == _MealType.snack && optional) {
+      return _Portion(food, grams, optional: true, maxGrams: food.defaultServingG);
+    }
+    if (type != _MealType.breakfast) {
+      return _Portion(food, grams, optional: optional);
+    }
+    return switch (food.category) {
+      FoodCategory.carb => _Portion(
+          food, grams, optional: optional,
+          maxGrams: food.defaultServingG * _breakfastCarbMaxServings,
+        ),
+      FoodCategory.protein => _Portion(
+          food, grams, optional: optional,
+          minGrams: max(
+            food.defaultServingG * _breakfastProteinMinServings,
+            food.gramsPerUnit ?? 0,
+          ),
+        ),
+      _ => _Portion(food, grams, optional: optional),
+    };
   }
 
   static MealItem _makeItem(_Portion portion, _MealType type, Random rng) {
@@ -448,14 +498,12 @@ class MealPlanner {
       for (final food in pool) {
         for (final meal in availableMeals) {
           final type = slots[meal].type;
-          if (!_canSupplement(food, type, pool) ||
+          if (!_canSupplement(food, type, pool, meals[meal]) ||
               meals[meal].any((portion) => portion.food == food)) {
             continue;
           }
-          final candidate = _Portion(
-            food, 0, optional: true,
-            maxGrams: type == _MealType.snack ? food.defaultServingG : null,
-          )..budget = budgets[meal];
+          final candidate = _portionFor(food, 0, type, optional: true)
+            ..budget = budgets[meal];
           final maxSteps = _mealStepLimits(candidate, remaining).$2;
           if (maxSteps < candidate.minServingSteps) continue;
           final trial = [...remaining];
@@ -506,15 +554,21 @@ class MealPlanner {
     }
   }
 
-  static bool _canSupplement(FoodItem food, _MealType type, List<FoodItem> pool) {
+  static bool _canSupplement(
+    FoodItem food,
+    _MealType type,
+    List<FoodItem> pool,
+    List<_Portion> meal,
+  ) {
     final category = food.category;
     switch (type) {
       case _MealType.breakfast:
         return switch (category) {
           FoodCategory.protein => _breakfastProteins.contains(food.name) ||
               !pool.any((food) => _breakfastProteins.contains(food.name)),
-          FoodCategory.carb => _breakfastCarbs.contains(food.name) ||
-              !pool.any((food) => _breakfastCarbs.contains(food.name)),
+          // Nunca dos cereales en el desayuno, ni arroz o quinoa.
+          FoodCategory.carb => _breakfastCarbs.contains(food.name) &&
+              !meal.any((portion) => portion.food.category == FoodCategory.carb),
           FoodCategory.fruit || FoodCategory.dairy => true,
           _ => false,
         };

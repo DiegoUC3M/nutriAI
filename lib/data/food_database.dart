@@ -101,6 +101,7 @@ const foodDatabase = <FoodItem>[
   FoodItem(name: 'Arroz integral',  category: FoodCategory.carb, displayGroup: DisplayGroup.cerealTuberculo, proteinPer100g: 2.6,  carbsPer100g: 23.0, fatPer100g: 0.9,  caloriesPer100g: 111, defaultServingG: 150),
   FoodItem(name: 'Pasta integral',  category: FoodCategory.carb, displayGroup: DisplayGroup.cerealTuberculo, proteinPer100g: 5.3,  carbsPer100g: 25.0, fatPer100g: 0.5,  caloriesPer100g: 124, allergenTags: {'Gluten'}, defaultServingG: 150),
   FoodItem(name: 'Pan de centeno',  category: FoodCategory.carb, displayGroup: DisplayGroup.cerealTuberculo, proteinPer100g: 8.5,  carbsPer100g: 48.0, fatPer100g: 3.3,  caloriesPer100g: 259, allergenTags: {'Gluten'}, defaultServingG: 60),
+  FoodItem(name: 'Tortitas de arroz', category: FoodCategory.carb, displayGroup: DisplayGroup.cerealTuberculo, proteinPer100g: 8.0, carbsPer100g: 81.0, fatPer100g: 2.8, caloriesPer100g: 387, defaultServingG: 30),
 
   // ── Frutos secos ────────────────────────────────────────────
   FoodItem(name: 'Almendras',                 category: FoodCategory.fat, displayGroup: DisplayGroup.frutoSeco, proteinPer100g: 21.0, carbsPer100g: 22.0, fatPer100g: 49.0,  caloriesPer100g: 579, allergenTags: {'Frutos secos'}, defaultServingG: 30),
@@ -176,6 +177,7 @@ const foodDatabase = <FoodItem>[
   FoodItem(name: 'Leche entera',    category: FoodCategory.dairy, displayGroup: DisplayGroup.lacteo, proteinPer100g: 3.2,  carbsPer100g: 4.8,  fatPer100g: 3.6,  caloriesPer100g: 64,  allergenTags: {'Lactosa'}, defaultServingG: 250, defaultUnit: 'ml'),
   FoodItem(name: 'Leche semi',      category: FoodCategory.dairy, displayGroup: DisplayGroup.lacteo, proteinPer100g: 3.3,  carbsPer100g: 4.8,  fatPer100g: 1.6,  caloriesPer100g: 46,  allergenTags: {'Lactosa'}, defaultServingG: 250, defaultUnit: 'ml'),
   FoodItem(name: 'Kéfir',           category: FoodCategory.dairy, displayGroup: DisplayGroup.lacteo, proteinPer100g: 3.3,  carbsPer100g: 4.0,  fatPer100g: 1.0,  caloriesPer100g: 41,  allergenTags: {'Lactosa'}, defaultServingG: 200, defaultUnit: 'ml'),
+  FoodItem(name: 'Bebida de soja', category: FoodCategory.dairy, displayGroup: DisplayGroup.lacteo, proteinPer100g: 3.0, carbsPer100g: 1.0, fatPer100g: 1.8, caloriesPer100g: 33, allergenTags: {'Soja'}, defaultServingG: 250, defaultUnit: 'ml'),
 ];
 
 final Map<String, FoodItem> foodByName = {

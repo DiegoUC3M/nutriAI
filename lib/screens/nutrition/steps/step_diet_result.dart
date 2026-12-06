@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
+import '../../../services/ad_service.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/meal_planner.dart';
 import '../nutrition_flow_screen.dart';
@@ -251,15 +252,18 @@ class _StepDietResultState extends State<StepDietResult> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  l10n.adNotice,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textMuted,
+                // En la web y en escritorio no hay anuncios.
+                if (AdService.adsSupported) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.adNotice,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textMuted,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
