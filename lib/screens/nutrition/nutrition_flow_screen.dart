@@ -368,6 +368,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     );
     final updated = List<DietDay>.of(currentDiet);
     updated[dayIndex] = replacement;
+    await _saveDiet(updated, config);
     await StepShoppingList.preserveUnchangedCheckedItems(
       previousDiet: currentDiet,
       updatedDiet: updated,
@@ -377,7 +378,6 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
       _dietResult = updated;
     });
     widget.onDietChanged?.call(_dietResult);
-    _saveDiet(updated, config);
     final l10n = AppLocalizations.of(context)!;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
