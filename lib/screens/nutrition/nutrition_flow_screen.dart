@@ -356,10 +356,15 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
       return;
     }
     final previousDay = currentDiet[dayIndex];
+    final recentDays = <DietDay>[
+      if (dayIndex + 1 < currentDiet.length) currentDiet[dayIndex + 1],
+      ...currentDiet.sublist(0, dayIndex),
+    ];
     final replacement = MealPlanner.generateDay(
       config,
       dayNumber: previousDay.dayNumber,
       previousDay: previousDay,
+      recentDays: recentDays,
     );
     final updated = List<DietDay>.of(currentDiet);
     updated[dayIndex] = replacement;

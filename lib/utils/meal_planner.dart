@@ -204,6 +204,7 @@ class MealPlanner {
     MealPlanConfig config, {
     required int dayNumber,
     DietDay? previousDay,
+    List<DietDay> recentDays = const [],
     Random? random,
   }) {
     final rng = random ?? Random();
@@ -211,6 +212,16 @@ class MealPlanner {
     final pool = _filterPool(config);
     final previousSignature =
         previousDay == null ? null : _daySignature(previousDay);
+
+    final seededProteins = <String>[];
+    final seededCarbs = <String>[];
+    final seededVeggies = <String>[];
+    _seedRecentFromDays(
+      recentDays,
+      seededProteins,
+      seededCarbs,
+      seededVeggies,
+    );
 
     late DietDay candidate;
     const maxAttempts = 5;
@@ -221,9 +232,9 @@ class MealPlanner {
         pool: pool,
         config: config,
         rng: rng,
-        recentProteins: <String>[],
-        recentCarbs: <String>[],
-        recentVeggies: <String>[],
+        recentProteins: List<String>.of(seededProteins),
+        recentCarbs: List<String>.of(seededCarbs),
+        recentVeggies: List<String>.of(seededVeggies),
       );
       if (previousSignature == null ||
           _daySignature(candidate) != previousSignature) {
@@ -231,6 +242,39 @@ class MealPlanner {
       }
     }
     return candidate;
+  }
+
+  static void _seedRecentFromDays(
+    List<DietDay> days,
+    List<String> recentProteins,
+    List<String> recentCarbs,
+    List<String> recentVeggies,
+  ) {
+    for (final day in days) {
+      for (final meal in day.meals) {
+        for (final item in meal.items) {
+          var name = item.name.replaceAll(RegExp(r'\s*\([^)]*\)'), '');
+          for (final method in _cookingMethods) {
+            name = name.replaceAll(
+              RegExp('\\s+${RegExp.escape(method)}\$', caseSensitive: false),
+              '',
+            );
+          }
+          final food = foodByName[name.trim()];
+          if (food == null) continue;
+          switch (food.category) {
+            case FoodCategory.protein:
+              recentProteins.insert(0, food.name);
+            case FoodCategory.carb:
+              recentCarbs.insert(0, food.name);
+            case FoodCategory.vegetable:
+              recentVeggies.insert(0, food.name);
+            default:
+              break;
+          }
+        }
+      }
+    }
   }
 
   static List<FoodItem> _filterPool(MealPlanConfig config) {

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_app/data/food_database.dart';
+import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
 import 'package:gym_app/utils/meal_planner.dart';
 
 void main() {
@@ -238,6 +239,46 @@ void main() {
     );
     expect(replacement.dayNumber, 1);
     expect(replacement.meals.length, 3);
+  });
+
+  test('MealPlanner.generateDay respects high variety against recentDays', () {
+    final config = MealPlanConfig(
+      targetProtein: 140.0,
+      targetCarbs: 180.0,
+      targetFat: 50.0,
+      days: 3,
+      mealsPerDay: 3,
+      varietyLevel: 'high',
+      favorites: {},
+      allergies: {},
+      disliked: {},
+    );
+    const prevDay = DietDay(
+      dayNumber: 1,
+      meals: [
+        Meal(
+          name: 'Cena',
+          items: [
+            MealItem('Salmón a la plancha (150g)', 0, 30, 18, 300, grams: 150),
+          ],
+        ),
+      ],
+    );
+
+    for (var seed = 0; seed < 10; seed++) {
+      final replacement = MealPlanner.generateDay(
+        config,
+        dayNumber: 2,
+        recentDays: const [prevDay],
+        random: Random(seed),
+      );
+      final lunch = replacement.meals.singleWhere((m) => m.name == 'Almuerzo');
+      expect(
+        lunch.items.any((i) => i.name.startsWith('Salmón')),
+        isFalse,
+        reason: 'seed $seed repeated previous dinner protein at lunch',
+      );
+    }
   });
 }
 
