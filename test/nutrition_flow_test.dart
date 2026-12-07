@@ -9,6 +9,7 @@ import 'package:gym_app/screens/nutrition/steps/step_allergies.dart';
 import 'package:gym_app/screens/nutrition/steps/step_diet_result.dart';
 import 'package:gym_app/screens/nutrition/steps/step_disliked.dart';
 import 'package:gym_app/screens/nutrition/steps/step_favorites.dart';
+import 'package:gym_app/screens/nutrition/steps/step_shopping_list.dart';
 import 'package:gym_app/widgets/main_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -135,6 +136,80 @@ void main() {
       );
       expect(find.text('Rice (80g)').hitTestable(), findsOneWidget);
       expect(copy, findsNothing);
+    });
+  });
+
+  group('Discard saved plan', () {
+    for (final dismissWithBack in [false, true]) {
+      testWidgets(
+        '${dismissWithBack ? 'Dismissing' : 'Canceling'} preserves the plan and shopping progress',
+        (tester) async {
+          final savedPlan = jsonEncode(_savedDays);
+          final prefs = await _openPlanWithCheckedShopping(tester, 'en');
+          final shoppingProgress = prefs.getString(
+            StepShoppingList.checkedItemsPrefsKey,
+          );
+
+          await tester.tap(find.text('Day 2'));
+          await tester.pumpAndSettle();
+          expect(find.text('1379'), findsOneWidget);
+
+          await tester.tap(find.text('Preferences'));
+          await tester.pumpAndSettle();
+          expect(find.text('Discard meal plan?'), findsOneWidget);
+          expect(
+            find.textContaining('meal plan and shopping list progress'),
+            findsOneWidget,
+          );
+
+          if (dismissWithBack) {
+            await tester.binding.handlePopRoute();
+          } else {
+            final dialogContext = tester.element(find.byType(AlertDialog));
+            final cancelLabel =
+                MaterialLocalizations.of(dialogContext).cancelButtonLabel;
+            await tester.tap(find.text(cancelLabel));
+          }
+          await tester.pumpAndSettle();
+          expect(find.byType(AlertDialog), findsNothing);
+          expect(find.text('1379'), findsOneWidget);
+          expect(prefs.getString('saved_diet'), savedPlan);
+          expect(
+            prefs.getString(StepShoppingList.checkedItemsPrefsKey),
+            shoppingProgress,
+          );
+
+          await tester.tap(find.text('SHOPPING'));
+          await tester.pumpAndSettle();
+          expect(find.text('1 / 1 purchased'), findsOneWidget);
+        },
+      );
+    }
+
+    testWidgets('Confirming clears the plan and Shopping tab', (tester) async {
+      final prefs = await _openPlanWithCheckedShopping(tester, 'es');
+
+      await tester.tap(find.text('Preferencias'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Descartar el plan de comidas?'), findsOneWidget);
+      expect(
+        find.textContaining('progreso de la lista de la compra'),
+        findsOneWidget,
+      );
+      expect(prefs.getString('saved_diet'), isNotNull);
+      expect(prefs.getString(StepShoppingList.checkedItemsPrefsKey), isNotNull);
+
+      await tester.tap(find.text('Descartar plan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('¿Tienes alergias?'), findsOneWidget);
+      expect(prefs.getString('saved_diet'), isNull);
+      expect(prefs.getString(StepShoppingList.checkedItemsPrefsKey), isNull);
+
+      await tester.tap(find.text('COMPRA'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sin lista de compra'), findsOneWidget);
+      expect(find.byType(StepShoppingList), findsNothing);
     });
   });
 
@@ -487,6 +562,37 @@ final _savedDays = const [
     ],
   ),
 ].map((day) => day.toJson()).toList();
+
+Future<SharedPreferences> _openPlanWithCheckedShopping(
+  WidgetTester tester,
+  String language,
+) async {
+  SharedPreferences.setMockInitialValues({'saved_diet': jsonEncode(_savedDays)});
+  await tester.binding.setSurfaceSize(const Size(800, 900));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: Locale(language),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const MainShell(),
+    ),
+  );
+  await tester.pumpAndSettle();
+
+  final l10n = AppLocalizations.of(tester.element(find.byType(MainShell)))!;
+  await tester.tap(find.text(l10n.tabShopping));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(language == 'en' ? 'Oats' : 'Avena'));
+  await tester.pumpAndSettle();
+  expect(find.text(l10n.purchasedProgress(1, 1)), findsOneWidget);
+
+  await tester.tap(find.text(l10n.tabNutrition));
+  await tester.pumpAndSettle();
+  final prefs = await SharedPreferences.getInstance();
+  expect(prefs.getString(StepShoppingList.checkedItemsPrefsKey), isNotNull);
+  return prefs;
+}
 
 Future<void> _openSavedPlan(WidgetTester tester) async {
   await tester.binding.setSurfaceSize(const Size(800, 900));

@@ -408,6 +408,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get restartFlowDesc => 'Volver al paso 1';
 
   @override
+  String get discardPlanTitle => '¿Descartar el plan de comidas?';
+
+  @override
+  String get discardPlanMessage =>
+      'Si vuelves a las preferencias, perderás el plan de comidas actual y el progreso de la lista de la compra.';
+
+  @override
+  String get discardPlanAction => 'Descartar plan';
+
+  @override
   String get shoppingButton => 'Compra';
 
   @override

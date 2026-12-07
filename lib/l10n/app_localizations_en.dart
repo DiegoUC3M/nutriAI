@@ -405,6 +405,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restartFlowDesc => 'Go back to step 1';
 
   @override
+  String get discardPlanTitle => 'Discard meal plan?';
+
+  @override
+  String get discardPlanMessage =>
+      'Going back to preferences will discard your current meal plan and shopping list progress.';
+
+  @override
+  String get discardPlanAction => 'Discard plan';
+
+  @override
   String get shoppingButton => 'Shopping';
 
   @override

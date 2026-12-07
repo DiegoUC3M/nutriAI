@@ -812,6 +812,24 @@ abstract class AppLocalizations {
   /// **'Go back to step 1'**
   String get restartFlowDesc;
 
+  /// No description provided for @discardPlanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard meal plan?'**
+  String get discardPlanTitle;
+
+  /// No description provided for @discardPlanMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Going back to preferences will discard your current meal plan and shopping list progress.'**
+  String get discardPlanMessage;
+
+  /// No description provided for @discardPlanAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard plan'**
+  String get discardPlanAction;
+
   /// No description provided for @shoppingButton.
   ///
   /// In en, this message translates to:
