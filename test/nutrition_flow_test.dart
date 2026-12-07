@@ -621,6 +621,83 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'preserves checked shopping items whose quantity did not increase',
+      (tester) async {
+        const config = MealPlanConfig(
+          targetProtein: 140,
+          targetCarbs: 180,
+          targetFat: 50,
+          days: 2,
+          mealsPerDay: 3,
+          varietyLevel: 'medium',
+          favorites: {},
+          allergies: {},
+          // Keep Avena out of Day 2 so Day 1's Avena quantity stays identical
+          disliked: {'Avena'},
+        );
+        final initialDays = const [
+          DietDay(
+            dayNumber: 1,
+            meals: [
+              Meal(
+                name: 'Desayuno',
+                items: [MealItem('Avena (100g)', 60, 13, 7, 380, grams: 100)],
+              ),
+            ],
+          ),
+          DietDay(
+            dayNumber: 2,
+            meals: [
+              Meal(
+                name: 'Desayuno',
+                items: [MealItem('Arroz (100g)', 80, 7, 1, 360, grams: 100)],
+              ),
+            ],
+          ),
+        ];
+        SharedPreferences.setMockInitialValues({
+          'saved_diet': jsonEncode({
+            'diet': initialDays.map((d) => d.toJson()).toList(),
+            'config': config.toJson(),
+          }),
+        });
+
+        await tester.binding.setSurfaceSize(const Size(800, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          const MaterialApp(
+            locale: Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MainShell(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(MainShell)))!;
+        await tester.tap(find.text(l10n.tabShopping));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Avena'));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.purchasedProgress(1, 2)), findsOneWidget);
+
+        await tester.tap(find.text(l10n.tabNutrition));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Día 2'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cambiar día'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(l10n.tabShopping));
+        await tester.pumpAndSettle();
+        // Avena stayed checked (at least 1 purchased item preserved)
+        expect(find.textContaining('0 / '), findsNothing);
+        expect(find.textContaining('1 / '), findsOneWidget);
+      },
+    );
   });
 }
 

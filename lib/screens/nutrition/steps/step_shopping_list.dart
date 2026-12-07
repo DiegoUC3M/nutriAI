@@ -16,6 +16,48 @@ class StepShoppingList extends StatefulWidget {
 
   static const checkedItemsPrefsKey = 'shopping_checked';
 
+  static Future<void> preserveUnchangedCheckedItems({
+    required List<DietDay> previousDiet,
+    required List<DietDay> updatedDiet,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(checkedItemsPrefsKey);
+    if (saved == null) return;
+    try {
+      final data = jsonDecode(saved) as Map<String, dynamic>;
+      if (data['diet'] != _StepShoppingListState._signatureOf(previousDiet)) {
+        return;
+      }
+      final prevAgg = _StepShoppingListState._aggregateDiet(previousDiet);
+      final nextAgg = _StepShoppingListState._aggregateDiet(updatedDiet);
+      final preserved = <String>[];
+      for (final name in (data['checked'] as List).cast<String>()) {
+        final prev = prevAgg[name];
+        final next = nextAgg[name];
+        if (prev == null || next == null) continue;
+        final amountFits = next.totalGrams > 0 || prev.totalGrams > 0
+            ? next.totalGrams <= prev.totalGrams
+            : next.count <= prev.count;
+        if (amountFits) {
+          preserved.add(name);
+        }
+      }
+      if (preserved.isEmpty) {
+        await prefs.remove(checkedItemsPrefsKey);
+      } else {
+        await prefs.setString(
+          checkedItemsPrefsKey,
+          jsonEncode({
+            'diet': _StepShoppingListState._signatureOf(updatedDiet),
+            'checked': preserved,
+          }),
+        );
+      }
+    } catch (e) {
+      debugPrint('Error preserving shopping list progress: $e');
+    }
+  }
+
   @override
   State<StepShoppingList> createState() => _StepShoppingListState();
 }
@@ -408,10 +450,10 @@ class _StepShoppingListState extends State<StepShoppingList> {
 
   // ─── Shopping list generation from diet data ──────────────
 
-  Map<String, List<_ShoppingEntry>> _generateShoppingList() {
+  static Map<String, _AggregatedItem> _aggregateDiet(List<DietDay> dietDays) {
     final Map<String, _AggregatedItem> aggregated = {};
 
-    for (final day in widget.dietDays!) {
+    for (final day in dietDays) {
       for (final meal in day.meals) {
         for (final item in meal.items) {
           for (final ing in _extractIngredients(item)) {
@@ -431,6 +473,11 @@ class _StepShoppingListState extends State<StepShoppingList> {
         }
       }
     }
+    return aggregated;
+  }
+
+  Map<String, List<_ShoppingEntry>> _generateShoppingList() {
+    final aggregated = _aggregateDiet(widget.dietDays!);
 
     final result = <String, List<_ShoppingEntry>>{};
     for (final entry in aggregated.entries) {
@@ -460,7 +507,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
     return sorted;
   }
 
-  List<_ExtractedIngredient> _extractIngredients(MealItem item) {
+  static List<_ExtractedIngredient> _extractIngredients(MealItem item) {
     final parts = item.name.split(' con ');
 
     if (parts.length >= 2) {
@@ -486,7 +533,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
     ];
   }
 
-  String _cleanName(String name) {
+  static String _cleanName(String name) {
     // Quitar gramaje "(130g)"
     String clean = name.replaceAll(RegExp(r'\s*\([^)]*\)'), '');
     // Quitar métodos de cocción (incluye variantes de género)
@@ -504,7 +551,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
     return clean.trim();
   }
 
-  String _inferCategory(String name, double protein, double carbs, double fat) {
+  static String _inferCategory(String name, double protein, double carbs, double fat) {
     final food = foodByName[name];
     if (food != null) return shoppingLabel(food.category);
 
@@ -517,7 +564,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
     return '🧴 Suplementos y otros';
   }
 
-  String _unitForItem(String name) {
+  static String _unitForItem(String name) {
     final food = foodByName[name];
     if (food != null) return food.defaultUnit;
     return 'g';

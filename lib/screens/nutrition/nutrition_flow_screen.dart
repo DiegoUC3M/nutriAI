@@ -346,7 +346,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     });
   }
 
-  void _regenerateDay(int dayIndex) {
+  Future<void> _regenerateDay(int dayIndex) async {
     final config = _savedPlanConfig;
     final currentDiet = _dietResult;
     if (config == null ||
@@ -363,6 +363,11 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     );
     final updated = List<DietDay>.of(currentDiet);
     updated[dayIndex] = replacement;
+    await StepShoppingList.preserveUnchangedCheckedItems(
+      previousDiet: currentDiet,
+      updatedDiet: updated,
+    );
+    if (!mounted || !identical(_dietResult, currentDiet)) return;
     setState(() {
       _dietResult = updated;
     });
