@@ -6,8 +6,8 @@ planning runs on the device and does not require a server or API key.
 
 ## Set up
 
-Install [Flutter 3.41.0 (stable)](https://docs.flutter.dev/install/archive),
-which includes Dart 3.11.0, and add Flutter to your PATH.
+Install [Flutter 3.47.9 (stable)](https://docs.flutter.dev/install/archive),
+which includes Dart 3.13.7, and add Flutter to your PATH.
 
 ```sh
 flutter --version
