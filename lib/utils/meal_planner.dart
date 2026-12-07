@@ -175,22 +175,7 @@ class MealPlanner {
   static List<DietDay> generate(MealPlanConfig config, {Random? random}) {
     final rng = random ?? Random();
     final slots = _slotConfigs[config.mealsPerDay] ?? _slotConfigs[5]!;
-
-    // Filtrar pool de alimentos disponibles
-    final pool = foodDatabase.where((food) {
-      if (food.allergenTags.any((tag) => config.allergies.contains(tag))) {
-        if (!config.allergyExceptions.contains(food.name)) return false;
-      }
-      if (config.disliked.contains(food.name)) return false;
-      return true;
-    }).toList();
-
-    final proteins = pool.where((f) => f.category == FoodCategory.protein).toList();
-    final carbs = pool.where((f) => f.category == FoodCategory.carb).toList();
-    final fats = pool.where((f) => f.category == FoodCategory.fat).toList();
-    final veggies = pool.where((f) => f.category == FoodCategory.vegetable).toList();
-    final fruits = pool.where((f) => f.category == FoodCategory.fruit).toList();
-    final dairy = pool.where((f) => f.category == FoodCategory.dairy).toList();
+    final pool = _filterPool(config);
 
     // Tracking para variedad
     final recentProteins = <String>[];
@@ -200,51 +185,173 @@ class MealPlanner {
     final days = <DietDay>[];
 
     for (int d = 0; d < config.days; d++) {
-      final portionsByMeal = <List<_Portion>>[];
-
-      for (final slot in slots) {
-        final selections = <(FoodItem, double)>[];
-
-        switch (slot.type) {
-          case _MealType.breakfast:
-            _composeBreakfast(
-              selections, proteins, carbs, fats, fruits, dairy,
-              config, rng, recentCarbs,
-            );
-          case _MealType.snack:
-            _composeSnack(selections, fats, fruits, dairy, config, rng);
-          case _MealType.mainMeal:
-            _composeMainMeal(
-              selections, proteins, carbs, fats, veggies,
-              config, rng, recentProteins, recentCarbs, recentVeggies,
-            );
-          case _MealType.lightDinner:
-            _composeLightDinner(
-              selections, proteins, carbs, fats, veggies,
-              config, rng, recentProteins, recentVeggies,
-            );
-        }
-
-        portionsByMeal.add(_initialPortions(
-          selections, config.targetCalories * slot.calorieFraction, slot.type,
-        ));
-      }
-
-      _fitDailyTargets(portionsByMeal, slots, pool, config);
-      final meals = [
-        for (var i = 0; i < slots.length; i++)
-          Meal(
-            name: slots[i].name,
-            items: [
-              for (final portion in portionsByMeal[i])
-                if (portion.steps > 0) _makeItem(portion, slots[i].type, rng),
-            ],
-          ),
-      ];
-      days.add(DietDay(dayNumber: d + 1, meals: meals));
+      days.add(_buildDay(
+        dayNumber: d + 1,
+        slots: slots,
+        pool: pool,
+        config: config,
+        rng: rng,
+        recentProteins: recentProteins,
+        recentCarbs: recentCarbs,
+        recentVeggies: recentVeggies,
+      ));
     }
 
     return days;
+  }
+
+  static DietDay generateDay(
+    MealPlanConfig config, {
+    required int dayNumber,
+    DietDay? previousDay,
+    List<DietDay> recentDays = const [],
+    Random? random,
+  }) {
+    final rng = random ?? Random();
+    final slots = _slotConfigs[config.mealsPerDay] ?? _slotConfigs[5]!;
+    final pool = _filterPool(config);
+    final previousSignature =
+        previousDay == null ? null : _daySignature(previousDay);
+
+    final seededProteins = <String>[];
+    final seededCarbs = <String>[];
+    final seededVeggies = <String>[];
+    _seedRecentFromDays(
+      recentDays,
+      seededProteins,
+      seededCarbs,
+      seededVeggies,
+    );
+
+    late DietDay candidate;
+    const maxAttempts = 5;
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      candidate = _buildDay(
+        dayNumber: dayNumber,
+        slots: slots,
+        pool: pool,
+        config: config,
+        rng: rng,
+        recentProteins: List<String>.of(seededProteins),
+        recentCarbs: List<String>.of(seededCarbs),
+        recentVeggies: List<String>.of(seededVeggies),
+      );
+      if (previousSignature == null ||
+          _daySignature(candidate) != previousSignature) {
+        return candidate;
+      }
+    }
+    return candidate;
+  }
+
+  static void _seedRecentFromDays(
+    List<DietDay> days,
+    List<String> recentProteins,
+    List<String> recentCarbs,
+    List<String> recentVeggies,
+  ) {
+    for (final day in days) {
+      for (final meal in day.meals) {
+        for (final item in meal.items) {
+          var name = item.name.replaceAll(RegExp(r'\s*\([^)]*\)'), '');
+          for (final method in _cookingMethods) {
+            name = name.replaceAll(
+              RegExp('\\s+${RegExp.escape(method)}\$', caseSensitive: false),
+              '',
+            );
+          }
+          final food = foodByName[name.trim()];
+          if (food == null) continue;
+          switch (food.category) {
+            case FoodCategory.protein:
+              recentProteins.insert(0, food.name);
+            case FoodCategory.carb:
+              recentCarbs.insert(0, food.name);
+            case FoodCategory.vegetable:
+              recentVeggies.insert(0, food.name);
+            default:
+              break;
+          }
+        }
+      }
+    }
+  }
+
+  static List<FoodItem> _filterPool(MealPlanConfig config) {
+    return foodDatabase.where((food) {
+      if (food.allergenTags.any((tag) => config.allergies.contains(tag))) {
+        if (!config.allergyExceptions.contains(food.name)) return false;
+      }
+      if (config.disliked.contains(food.name)) return false;
+      return true;
+    }).toList();
+  }
+
+  static DietDay _buildDay({
+    required int dayNumber,
+    required List<_MealSlot> slots,
+    required List<FoodItem> pool,
+    required MealPlanConfig config,
+    required Random rng,
+    required List<String> recentProteins,
+    required List<String> recentCarbs,
+    required List<String> recentVeggies,
+  }) {
+    final proteins = pool.where((f) => f.category == FoodCategory.protein).toList();
+    final carbs = pool.where((f) => f.category == FoodCategory.carb).toList();
+    final fats = pool.where((f) => f.category == FoodCategory.fat).toList();
+    final veggies = pool.where((f) => f.category == FoodCategory.vegetable).toList();
+    final fruits = pool.where((f) => f.category == FoodCategory.fruit).toList();
+    final dairy = pool.where((f) => f.category == FoodCategory.dairy).toList();
+
+    final portionsByMeal = <List<_Portion>>[];
+
+    for (final slot in slots) {
+      final selections = <(FoodItem, double)>[];
+
+      switch (slot.type) {
+        case _MealType.breakfast:
+          _composeBreakfast(
+            selections, proteins, carbs, fats, fruits, dairy,
+            config, rng, recentCarbs,
+          );
+        case _MealType.snack:
+          _composeSnack(selections, fats, fruits, dairy, config, rng);
+        case _MealType.mainMeal:
+          _composeMainMeal(
+            selections, proteins, carbs, fats, veggies,
+            config, rng, recentProteins, recentCarbs, recentVeggies,
+          );
+        case _MealType.lightDinner:
+          _composeLightDinner(
+            selections, proteins, carbs, fats, veggies,
+            config, rng, recentProteins, recentVeggies,
+          );
+      }
+
+      portionsByMeal.add(_initialPortions(
+        selections, config.targetCalories * slot.calorieFraction, slot.type,
+      ));
+    }
+
+    _fitDailyTargets(portionsByMeal, slots, pool, config);
+    final meals = [
+      for (var i = 0; i < slots.length; i++)
+        Meal(
+          name: slots[i].name,
+          items: [
+            for (final portion in portionsByMeal[i])
+              if (portion.steps > 0) _makeItem(portion, slots[i].type, rng),
+          ],
+        ),
+    ];
+    return DietDay(dayNumber: dayNumber, meals: meals);
+  }
+
+  static String _daySignature(DietDay day) {
+    return day.meals
+        .map((m) => '${m.name}:${m.items.map((i) => i.name).join('|')}')
+        .join('||');
   }
 
   // ─── Composición por tipo de comida ──────────────────────────

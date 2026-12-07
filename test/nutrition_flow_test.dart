@@ -10,6 +10,7 @@ import 'package:gym_app/screens/nutrition/steps/step_diet_result.dart';
 import 'package:gym_app/screens/nutrition/steps/step_disliked.dart';
 import 'package:gym_app/screens/nutrition/steps/step_favorites.dart';
 import 'package:gym_app/screens/nutrition/steps/step_shopping_list.dart';
+import 'package:gym_app/utils/meal_planner.dart';
 import 'package:gym_app/widgets/main_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -543,9 +544,161 @@ void main() {
           expect(find.text(text), findsOneWidget);
         }
         expect(find.textContaining('Target:'), findsNothing);
+        expect(find.text('Swap day'), findsNothing);
       },
     );
   }
+
+  group('Swap selected day', () {
+    for (final (language, dayLabel, buttonLabel, snackbarText) in [
+      ('en', 'Day 2', 'Swap day', 'Day 2 updated'),
+      ('es', 'Día 2', 'Cambiar día', 'Día 2 actualizado'),
+    ]) {
+      testWidgets(
+        'replaces only the selected day, persists it, and updates shopping ($language)',
+        (tester) async {
+          const config = MealPlanConfig(
+            targetProtein: 140,
+            targetCarbs: 180,
+            targetFat: 50,
+            days: 2,
+            mealsPerDay: 3,
+            varietyLevel: 'medium',
+            favorites: {},
+            allergies: {},
+            disliked: {},
+          );
+          final initialSaved = {
+            'diet': _savedDays,
+            'config': config.toJson(),
+          };
+          SharedPreferences.setMockInitialValues({
+            'saved_diet': jsonEncode(initialSaved),
+          });
+
+          await tester.binding.setSurfaceSize(const Size(800, 900));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: Locale(language),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const MainShell(),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text(dayLabel));
+          await tester.pumpAndSettle();
+          expect(find.text('1379'), findsOneWidget);
+
+          await tester.tap(find.text(buttonLabel));
+          await tester.pumpAndSettle();
+
+          expect(find.text(snackbarText), findsOneWidget);
+
+          final prefs = await SharedPreferences.getInstance();
+          final decoded =
+              jsonDecode(prefs.getString('saved_diet')!) as Map<String, dynamic>;
+          final savedDiet = (decoded['diet'] as List)
+              .map((d) => DietDay.fromJson(d as Map<String, dynamic>))
+              .toList();
+          expect(savedDiet.length, 2);
+          // Day 1 stays untouched
+          expect(savedDiet[0].dayNumber, 1);
+          expect(savedDiet[0].totalCalories, 1234);
+          expect(savedDiet[0].meals.single.items.single.name, 'Avena');
+          // Day 2 was regenerated with 3 meals from config
+          expect(savedDiet[1].dayNumber, 2);
+          expect(savedDiet[1].meals.length, 3);
+
+          // Shopping tab updates to reflect the newly generated day's ingredients
+          final l10n =
+              AppLocalizations.of(tester.element(find.byType(MainShell)))!;
+          await tester.tap(find.text(l10n.tabShopping));
+          await tester.pumpAndSettle();
+          expect(find.text(l10n.purchasedProgress(0, 1)), findsNothing);
+        },
+      );
+    }
+
+    testWidgets(
+      'preserves checked shopping items whose quantity did not increase',
+      (tester) async {
+        const config = MealPlanConfig(
+          targetProtein: 140,
+          targetCarbs: 180,
+          targetFat: 50,
+          days: 2,
+          mealsPerDay: 3,
+          varietyLevel: 'medium',
+          favorites: {},
+          allergies: {},
+          // Keep Avena out of Day 2 so Day 1's Avena quantity stays identical
+          disliked: {'Avena'},
+        );
+        final initialDays = const [
+          DietDay(
+            dayNumber: 1,
+            meals: [
+              Meal(
+                name: 'Desayuno',
+                items: [MealItem('Avena (100g)', 60, 13, 7, 380, grams: 100)],
+              ),
+            ],
+          ),
+          DietDay(
+            dayNumber: 2,
+            meals: [
+              Meal(
+                name: 'Desayuno',
+                items: [MealItem('Arroz (100g)', 80, 7, 1, 360, grams: 100)],
+              ),
+            ],
+          ),
+        ];
+        SharedPreferences.setMockInitialValues({
+          'saved_diet': jsonEncode({
+            'diet': initialDays.map((d) => d.toJson()).toList(),
+            'config': config.toJson(),
+          }),
+        });
+
+        await tester.binding.setSurfaceSize(const Size(800, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          const MaterialApp(
+            locale: Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MainShell(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(MainShell)))!;
+        await tester.tap(find.text(l10n.tabShopping));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Avena'));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.purchasedProgress(1, 2)), findsOneWidget);
+
+        await tester.tap(find.text(l10n.tabNutrition));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Día 2'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cambiar día'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(l10n.tabShopping));
+        await tester.pumpAndSettle();
+        // Avena stayed checked (at least 1 purchased item preserved)
+        expect(find.textContaining('0 / '), findsNothing);
+        expect(find.textContaining('1 / '), findsOneWidget);
+      },
+    );
+  });
 }
 
 final _savedDays = const [

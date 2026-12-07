@@ -14,6 +14,7 @@ class StepDietResult extends StatefulWidget {
   final String? loadingMessage;
   final VoidCallback onRegenerate;
   final VoidCallback? onNewDiet;
+  final ValueChanged<int>? onRegenerateDay;
   final VoidCallback onGoToShoppingList;
 
   const StepDietResult({
@@ -24,6 +25,7 @@ class StepDietResult extends StatefulWidget {
     this.loadingMessage,
     required this.onRegenerate,
     required this.onNewDiet,
+    this.onRegenerateDay,
     required this.onGoToShoppingList,
   });
 
@@ -69,6 +71,9 @@ class _StepDietResultState extends State<StepDietResult> {
     }
 
     final days = widget.dietDays!;
+    if (_selectedDay >= days.length) {
+      _selectedDay = 0;
+    }
     final currentDay = days[_selectedDay];
     final config = widget.planConfig;
 
@@ -179,10 +184,24 @@ class _StepDietResultState extends State<StepDietResult> {
               if (index == 0) {
                 return Align(
                   alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton.icon(
-                    onPressed: () => _copyDayPlan(currentDay, _selectedDay + 1),
-                    icon: const Icon(Icons.copy_outlined, size: 18),
-                    label: Text(l10n.copyDayPlan),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    children: [
+                      if (widget.onRegenerateDay != null)
+                        TextButton.icon(
+                          onPressed: () =>
+                              widget.onRegenerateDay!(_selectedDay),
+                          icon: const Icon(Icons.autorenew, size: 18),
+                          label: Text(l10n.regenerateDay),
+                        ),
+                      TextButton.icon(
+                        onPressed: () =>
+                            _copyDayPlan(currentDay, _selectedDay + 1),
+                        icon: const Icon(Icons.copy_outlined, size: 18),
+                        label: Text(l10n.copyDayPlan),
+                      ),
+                    ],
                   ),
                 );
               }

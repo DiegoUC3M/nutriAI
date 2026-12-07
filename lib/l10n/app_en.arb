@@ -152,6 +152,13 @@
   "copyDayPlan": "Copy day plan",
   "dayPlanCopied": "Day plan copied",
   "dayPlanCopyFailed": "Couldn't copy the day plan",
+  "regenerateDay": "Swap day",
+  "dayRegenerated": "Day {n} updated",
+  "@dayRegenerated": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
   "regenerate": "Regenerate",
   "regenerateDesc": "Same settings, new diet",
   "restartFlow": "Preferences",
