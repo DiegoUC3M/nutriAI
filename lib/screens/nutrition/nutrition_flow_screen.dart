@@ -181,6 +181,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
   List<DietDay>? _dietResult;
   MealPlanConfig? _savedPlanConfig;
   bool _isGenerating = false;
+  bool _isRegeneratingDay = false;
   String? _loadingMessage;
 
   bool get _canContinue =>
@@ -347,6 +348,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
   }
 
   Future<void> _regenerateDay(int dayIndex) async {
+    if (_isRegeneratingDay) return;
     final config = _savedPlanConfig;
     final currentDiet = _dietResult;
     if (config == null ||
@@ -355,35 +357,40 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
         dayIndex >= currentDiet.length) {
       return;
     }
-    final previousDay = currentDiet[dayIndex];
-    final recentDays = <DietDay>[
-      if (dayIndex + 1 < currentDiet.length) currentDiet[dayIndex + 1],
-      ...currentDiet.sublist(0, dayIndex),
-    ];
-    final replacement = MealPlanner.generateDay(
-      config,
-      dayNumber: previousDay.dayNumber,
-      previousDay: previousDay,
-      recentDays: recentDays,
-    );
-    final updated = List<DietDay>.of(currentDiet);
-    updated[dayIndex] = replacement;
-    await _saveDiet(updated, config);
-    await StepShoppingList.preserveUnchangedCheckedItems(
-      previousDiet: currentDiet,
-      updatedDiet: updated,
-    );
-    if (!mounted || !identical(_dietResult, currentDiet)) return;
-    setState(() {
-      _dietResult = updated;
-    });
-    widget.onDietChanged?.call(_dietResult);
-    final l10n = AppLocalizations.of(context)!;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(l10n.dayRegenerated(previousDay.dayNumber))),
+    _isRegeneratingDay = true;
+    try {
+      final previousDay = currentDiet[dayIndex];
+      final recentDays = <DietDay>[
+        if (dayIndex + 1 < currentDiet.length) currentDiet[dayIndex + 1],
+        ...currentDiet.sublist(0, dayIndex),
+      ];
+      final replacement = MealPlanner.generateDay(
+        config,
+        dayNumber: previousDay.dayNumber,
+        previousDay: previousDay,
+        recentDays: recentDays,
       );
+      final updated = List<DietDay>.of(currentDiet);
+      updated[dayIndex] = replacement;
+      await _saveDiet(updated, config);
+      await StepShoppingList.preserveUnchangedCheckedItems(
+        previousDiet: currentDiet,
+        updatedDiet: updated,
+      );
+      if (!mounted || !identical(_dietResult, currentDiet)) return;
+      setState(() {
+        _dietResult = updated;
+      });
+      widget.onDietChanged?.call(_dietResult);
+      final l10n = AppLocalizations.of(context)!;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(l10n.dayRegenerated(previousDay.dayNumber))),
+        );
+    } finally {
+      _isRegeneratingDay = false;
+    }
   }
 
   void _generateDiet(MealPlanConfig config) {
