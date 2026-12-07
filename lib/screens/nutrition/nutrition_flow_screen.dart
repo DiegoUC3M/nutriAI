@@ -103,6 +103,53 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     await prefs.remove(StepShoppingList.checkedItemsPrefsKey);
   }
 
+  Future<void> _confirmResetPlan() async {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.discardPlanTitle),
+        content: Text(l10n.discardPlanMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.discardPlanAction),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+
+    setState(() {
+      _isGenerating = true;
+      _dietResult = null;
+      _loadingMessage = l10n.goingBackToStep1;
+    });
+    AdService.instance.showInterstitial(
+      onDismissed: () {
+        Future.delayed(const Duration(milliseconds: 800), () {
+          if (!mounted) return;
+          _clearSavedDiet();
+          _pageController.dispose();
+          _pageController = PageController();
+          setState(() {
+            _dietResult = null;
+            _savedPlanConfig = null;
+            _isGenerating = false;
+            _currentStep = 0;
+          });
+          widget.onDietChanged?.call(null);
+        });
+      },
+    );
+  }
+
   void _updateAutoMacros() {
     if (!_autoMacros) return;
     final age = _autoInputs.parsedAge;
@@ -500,30 +547,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
                     planConfig: savedPlanConfig,
                     isGenerating: _isGenerating,
                     loadingMessage: _loadingMessage,
-                    onRegenerate: () {
-                      final l10n = AppLocalizations.of(context)!;
-                      setState(() {
-                        _isGenerating = true;
-                        _dietResult = null;
-                        _loadingMessage = l10n.goingBackToStep1;
-                      });
-                      AdService.instance.showInterstitial(
-                        onDismissed: () {
-                          Future.delayed(const Duration(milliseconds: 800), () {
-                            if (!mounted) return;
-                            _clearSavedDiet();
-                            _pageController.dispose();
-                            _pageController = PageController();
-                            setState(() {
-                              _dietResult = null;
-                              _savedPlanConfig = null;
-                              _isGenerating = false;
-                              _currentStep = 0;
-                            });
-                          });
-                        },
-                      );
-                    },
+                    onRegenerate: _confirmResetPlan,
                     onNewDiet: savedPlanConfig == null ? null : () {
                       setState(() {
                         _isGenerating = true;
