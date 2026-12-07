@@ -127,6 +127,8 @@
   "copyDayPlan": "Copiar plan del día",
   "dayPlanCopied": "Plan del día copiado",
   "dayPlanCopyFailed": "No se pudo copiar el plan del día",
+  "regenerateDay": "Cambiar día",
+  "dayRegenerated": "Día {n} actualizado",
   "regenerate": "Regenerar",
   "regenerateDesc": "Mismos ajustes, nueva dieta",
   "restartFlow": "Preferencias",

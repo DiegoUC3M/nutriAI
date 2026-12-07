@@ -167,6 +167,78 @@ void main() {
       expect(day.meals.length, 3);
     }
   });
+
+  test('MealPlanner.generateDay preserves dayNumber, respects exclusions, and varies from previousDay', () {
+    final config = MealPlanConfig(
+      targetProtein: 140.0,
+      targetCarbs: 180.0,
+      targetFat: 50.0,
+      days: 3,
+      mealsPerDay: 4,
+      varietyLevel: 'medium',
+      favorites: {'Pollo'},
+      allergies: {'Gluten', 'Lactosa'},
+      disliked: {'Atún'},
+    );
+
+    final original = MealPlanner.generateDay(
+      config,
+      dayNumber: 2,
+      random: Random(7),
+    );
+    final replacement = MealPlanner.generateDay(
+      config,
+      dayNumber: 2,
+      previousDay: original,
+      random: Random(7),
+    );
+
+    expect(replacement.dayNumber, 2);
+    expect(replacement.meals.length, 4);
+    expect(
+      replacement.totalCalories,
+      closeTo(config.targetCalories, config.targetCalories * 0.08),
+    );
+    final originalItems = original.meals
+        .expand((m) => m.items.map((i) => i.name))
+        .toList();
+    final replacementItems = replacement.meals
+        .expand((m) => m.items.map((i) => i.name))
+        .toList();
+    expect(replacementItems, isNot(equals(originalItems)));
+
+    for (final itemName in replacementItems) {
+      expect(itemName.contains('Atún'), isFalse);
+    }
+  });
+
+  test('MealPlanner.generateDay terminates when pool has no alternative foods', () {
+    final egg = foodByName['Huevos']!;
+    final config = MealPlanConfig(
+      targetProtein: 100,
+      targetCarbs: 50,
+      targetFat: 40,
+      days: 1,
+      mealsPerDay: 3,
+      varietyLevel: 'low',
+      favorites: {},
+      allergies: {},
+      disliked: foodDatabase
+          .map((food) => food.name)
+          .where((name) => name != egg.name)
+          .toSet(),
+    );
+
+    final original = MealPlanner.generateDay(config, dayNumber: 1, random: Random(1));
+    final replacement = MealPlanner.generateDay(
+      config,
+      dayNumber: 1,
+      previousDay: original,
+      random: Random(1),
+    );
+    expect(replacement.dayNumber, 1);
+    expect(replacement.meals.length, 3);
+  });
 }
 
 MealPlanConfig _config(

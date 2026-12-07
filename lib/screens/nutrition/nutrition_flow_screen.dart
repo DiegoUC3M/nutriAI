@@ -346,6 +346,36 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     });
   }
 
+  void _regenerateDay(int dayIndex) {
+    final config = _savedPlanConfig;
+    final currentDiet = _dietResult;
+    if (config == null ||
+        currentDiet == null ||
+        dayIndex < 0 ||
+        dayIndex >= currentDiet.length) {
+      return;
+    }
+    final previousDay = currentDiet[dayIndex];
+    final replacement = MealPlanner.generateDay(
+      config,
+      dayNumber: previousDay.dayNumber,
+      previousDay: previousDay,
+    );
+    final updated = List<DietDay>.of(currentDiet);
+    updated[dayIndex] = replacement;
+    setState(() {
+      _dietResult = updated;
+    });
+    widget.onDietChanged?.call(_dietResult);
+    _saveDiet(updated, config);
+    final l10n = AppLocalizations.of(context)!;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(l10n.dayRegenerated(previousDay.dayNumber))),
+      );
+  }
+
   void _generateDiet(MealPlanConfig config) {
     setState(() {
       _isGenerating = true;
@@ -548,6 +578,8 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
                     isGenerating: _isGenerating,
                     loadingMessage: _loadingMessage,
                     onRegenerate: _confirmResetPlan,
+                    onRegenerateDay:
+                        savedPlanConfig == null ? null : _regenerateDay,
                     onNewDiet: savedPlanConfig == null ? null : () {
                       setState(() {
                         _isGenerating = true;

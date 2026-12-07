@@ -393,6 +393,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dayPlanCopyFailed => 'Couldn\'t copy the day plan';
 
   @override
+  String get regenerateDay => 'Swap day';
+
+  @override
+  String dayRegenerated(int n) {
+    return 'Day $n updated';
+  }
+
+  @override
   String get regenerate => 'Regenerate';
 
   @override
