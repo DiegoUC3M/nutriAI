@@ -6,9 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_app/l10n/app_localizations.dart';
 import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
 import 'package:gym_app/screens/nutrition/steps/step_allergies.dart';
+import 'package:gym_app/screens/nutrition/steps/step_days_selection.dart';
 import 'package:gym_app/screens/nutrition/steps/step_diet_result.dart';
 import 'package:gym_app/screens/nutrition/steps/step_disliked.dart';
 import 'package:gym_app/screens/nutrition/steps/step_favorites.dart';
+import 'package:gym_app/screens/nutrition/steps/step_macros_config.dart';
+import 'package:gym_app/screens/nutrition/steps/step_plan_config.dart';
 import 'package:gym_app/screens/nutrition/steps/step_shopping_list.dart';
 import 'package:gym_app/utils/meal_planner.dart';
 import 'package:gym_app/widgets/main_shell.dart';
@@ -696,6 +699,353 @@ void main() {
         // Avena stayed checked (at least 1 purchased item preserved)
         expect(find.textContaining('0 / '), findsNothing);
         expect(find.textContaining('1 / '), findsOneWidget);
+      },
+    );
+  });
+
+  group('Persist nutrition preferences', () {
+    testWidgets(
+      'restores wizard preferences after restart and returning to Preferences',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.binding.setSurfaceSize(const Size(800, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        const app = MaterialApp(
+          locale: Locale('es'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: NutritionFlowScreen(),
+        );
+        await tester.pumpWidget(app);
+        await tester.pumpAndSettle();
+
+        // Step 0: Select allergy + exception
+        await tester.tap(find.text('Pescado'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Salmón'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        // Step 1: Select favorite
+        await tester.enterText(find.byType(TextField), 'pollo');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Pollo'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        // Step 2: Select disliked
+        await tester.enterText(find.byType(TextField), 'cerdo');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cerdo'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        // Step 3: Auto macros inputs
+        await tester.tap(find.text('💪 Ganar músculo'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('♀ Mujer'));
+        await tester.pumpAndSettle();
+        final fields = find.byType(TextFormField);
+        await tester.enterText(fields.at(0), '32');
+        await tester.enterText(fields.at(1), '62');
+        await tester.enterText(fields.at(2), '165');
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('🏋️ Activa'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('🏋️ Activa'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        // Step 4: Days
+        await tester.tap(find.text('14 días'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        // Step 5: Meals per day + variety
+        await tester.tap(find.text('4'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Alta'));
+        await tester.pumpAndSettle();
+
+        // Generate diet
+        await tester.tap(find.text('Generar Dieta'));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(find.text('Día 1'), findsOneWidget);
+
+        // Simulate app restart
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(app);
+        await tester.pumpAndSettle();
+        expect(find.text('Día 1'), findsOneWidget);
+
+        // Return to Preferences (discard plan)
+        await tester.tap(find.text('Preferencias'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Descartar plan'));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+
+        // Step 0: Allergies + exceptions restored
+        final allergiesWidget = tester.widget<StepAllergies>(
+          find.byType(StepAllergies),
+        );
+        expect(allergiesWidget.allergies, {'Pescado'});
+        expect(allergiesWidget.allergyExceptions, {'Salmón'});
+
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        // Step 1: Favorites restored
+        final favoritesWidget = tester.widget<StepFavorites>(
+          find.byType(StepFavorites),
+        );
+        expect(favoritesWidget.favorites, {'Pollo'});
+
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        // Step 2: Disliked restored
+        final dislikedWidget = tester.widget<StepDisliked>(
+          find.byType(StepDisliked),
+        );
+        expect(dislikedWidget.disliked, {'Cerdo'});
+
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        // Step 3: Auto macros restored
+        final macrosWidget = tester.widget<StepMacrosConfig>(
+          find.byType(StepMacrosConfig),
+        );
+        expect(macrosWidget.autoMacros, isTrue);
+        expect(macrosWidget.goal, 'gain');
+        expect(macrosWidget.sex, 'female');
+        expect(macrosWidget.autoInputs.age, '32');
+        expect(macrosWidget.autoInputs.weight, '62');
+        expect(macrosWidget.autoInputs.height, '165');
+        expect(macrosWidget.activityLevel, 'active');
+
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        // Step 4: Days restored
+        final daysWidget = tester.widget<StepDaysSelection>(
+          find.byType(StepDaysSelection),
+        );
+        expect(daysWidget.days, 14);
+
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        // Step 5: Plan config restored
+        final planWidget = tester.widget<StepPlanConfig>(
+          find.byType(StepPlanConfig),
+        );
+        expect(planWidget.mealsPerDay, 4);
+        expect(planWidget.varietyLevel, 'high');
+      },
+    );
+
+    testWidgets(
+      'preserves manual macro settings across restart even without generating a diet',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.binding.setSurfaceSize(const Size(800, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        const app = MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: NutritionFlowScreen(),
+        );
+        await tester.pumpWidget(app);
+        await tester.pumpAndSettle();
+
+        for (var i = 0; i < 3; i++) {
+          await tester.tap(find.text('Continue'));
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(find.text('Manual'));
+        await tester.pumpAndSettle();
+
+        final sliders = find.byType(Slider);
+        tester.widget<Slider>(sliders.at(0)).onChanged!(210);
+        tester.widget<Slider>(sliders.at(1)).onChanged!(260);
+        tester.widget<Slider>(sliders.at(2)).onChanged!(65);
+        await tester.pumpAndSettle();
+
+        // Restart without generating a diet
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(app);
+        await tester.pumpAndSettle();
+
+        for (var i = 0; i < 3; i++) {
+          await tester.tap(find.text('Continue'));
+          await tester.pumpAndSettle();
+        }
+
+        final macrosWidget = tester.widget<StepMacrosConfig>(
+          find.byType(StepMacrosConfig),
+        );
+        expect(macrosWidget.autoMacros, isFalse);
+        expect(macrosWidget.protein, 210);
+        expect(macrosWidget.carbs, 260);
+        expect(macrosWidget.fat, 65);
+      },
+    );
+
+    testWidgets(
+      'hydrates preferences from legacy saved_diet config when saved_preferences is absent',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'saved_diet': jsonEncode({
+            'diet': _savedDays,
+            'config': {
+              'targetProtein': 185,
+              'targetCarbs': 240,
+              'targetFat': 55,
+              'days': 10,
+              'mealsPerDay': 6,
+              'varietyLevel': 'low',
+              'favorites': ['Pollo'],
+              'allergies': ['Lactosa'],
+              'allergyExceptions': [],
+              'disliked': ['Cerdo'],
+            },
+          }),
+        });
+        await _openSavedPlan(tester);
+
+        await tester.tap(find.text('Preferences'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Discard plan'));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+
+        final allergiesWidget = tester.widget<StepAllergies>(
+          find.byType(StepAllergies),
+        );
+        expect(allergiesWidget.allergies, {'Lactosa'});
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<StepFavorites>(find.byType(StepFavorites)).favorites,
+          {'Pollo'},
+        );
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<StepDisliked>(find.byType(StepDisliked)).disliked,
+          {'Cerdo'},
+        );
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        final macrosWidget = tester.widget<StepMacrosConfig>(
+          find.byType(StepMacrosConfig),
+        );
+        expect(macrosWidget.autoMacros, isFalse);
+        expect(macrosWidget.protein, 185);
+        expect(macrosWidget.carbs, 240);
+        expect(macrosWidget.fat, 55);
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<StepDaysSelection>(find.byType(StepDaysSelection)).days,
+          10,
+        );
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        final planWidget = tester.widget<StepPlanConfig>(
+          find.byType(StepPlanConfig),
+        );
+        expect(planWidget.mealsPerDay, 6);
+        expect(planWidget.varietyLevel, 'low');
+
+        // Confirm legacy preferences were persisted on discard
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(NutritionFlowScreen.preferencesPrefsKey), isNotNull);
+      },
+    );
+
+    testWidgets(
+      'sanitizes out-of-range and malformed saved_preferences safely',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          NutritionFlowScreen.preferencesPrefsKey: jsonEncode({
+            'allergies': ['Gluten', 123],
+            'autoMacros': false,
+            'goal': 'invalid_goal',
+            'sex': 'other',
+            'activityLevel': 'extreme',
+            'protein': 9999,
+            'carbs': -20,
+            'fat': 5,
+            'days': 99,
+            'mealsPerDay': 12,
+            'varietyLevel': 'ultra',
+          }),
+        });
+        await tester.binding.setSurfaceSize(const Size(800, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            locale: Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NutritionFlowScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<StepAllergies>(find.byType(StepAllergies)).allergies,
+          {'Gluten'},
+        );
+
+        for (var i = 0; i < 3; i++) {
+          await tester.tap(find.text('Continue'));
+          await tester.pumpAndSettle();
+        }
+        final macrosWidget = tester.widget<StepMacrosConfig>(
+          find.byType(StepMacrosConfig),
+        );
+        expect(macrosWidget.autoMacros, isFalse);
+        expect(macrosWidget.protein, StepMacrosConfig.proteinRange.max);
+        expect(macrosWidget.carbs, StepMacrosConfig.carbsRange.min);
+        expect(macrosWidget.fat, StepMacrosConfig.fatRange.min);
+        expect(macrosWidget.goal, 'maintain');
+        expect(macrosWidget.sex, 'male');
+        expect(macrosWidget.activityLevel, 'moderate');
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<StepDaysSelection>(find.byType(StepDaysSelection)).days,
+          30,
+        );
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        final planWidget = tester.widget<StepPlanConfig>(
+          find.byType(StepPlanConfig),
+        );
+        expect(planWidget.mealsPerDay, 5);
+        expect(planWidget.varietyLevel, 'medium');
       },
     );
   });
