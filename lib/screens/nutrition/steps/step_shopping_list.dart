@@ -7,6 +7,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
 import '../../../data/food_database.dart';
 import '../../../theme/app_theme.dart';
+import '../../../utils/food_search.dart';
 import '../nutrition_flow_screen.dart';
 
 class StepShoppingList extends StatefulWidget {
@@ -64,10 +65,17 @@ class StepShoppingList extends StatefulWidget {
 
 class _StepShoppingListState extends State<StepShoppingList> {
   final Set<String> _checkedItems = {};
+  final _searchController = TextEditingController();
   Map<String, List<_ShoppingEntry>>? _shoppingList;
   int _totalItems = 0;
   String? _dietSignature;
   bool _showOnlyPending = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant StepShoppingList oldWidget) {
@@ -76,6 +84,9 @@ class _StepShoppingListState extends State<StepShoppingList> {
       _checkedItems.clear();
       _shoppingList = null;
       _dietSignature = null;
+      if (widget.dietDays == null || widget.dietDays!.isEmpty) {
+        _searchController.clear();
+      }
     }
   }
 
@@ -183,13 +194,21 @@ class _StepShoppingListState extends State<StepShoppingList> {
     final checkedCount = _checkedItems.length;
     final progress = _totalItems > 0 ? checkedCount / _totalItems : 0.0;
     final categories = _shoppingList!.entries;
-    final visibleCategories = _showOnlyPending
+    final query = normalizeFoodSearch(_searchController.text.trim());
+    final isSearching = query.isNotEmpty;
+    final visibleCategories = _showOnlyPending || isSearching
         ? categories
             .map(
               (category) => MapEntry(
                 category.key,
                 category.value
-                    .where((entry) => !_checkedItems.contains(entry.name))
+                    .where((entry) {
+                      return (!_showOnlyPending ||
+                              !_checkedItems.contains(entry.name)) &&
+                          (!isSearching ||
+                              normalizeFoodSearch(tr(entry.name, locale))
+                                  .contains(query));
+                    })
                     .toList(),
               ),
             )
@@ -318,10 +337,35 @@ class _StepShoppingListState extends State<StepShoppingList> {
                   setState(() => _showOnlyPending = selected),
             ),
           ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _searchController,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: l10n.shoppingSearchLabel,
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _searchController.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: l10n.clearShoppingSearch,
+                      onPressed: () => setState(_searchController.clear),
+                      icon: const Icon(Icons.clear),
+                    ),
+            ),
+          ),
         ],
         const SizedBox(height: 12),
 
-        if (_showOnlyPending && progress == 1.0)
+        if (isSearching && visibleCategories.isEmpty)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              l10n.shoppingSearchNoResults,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+          )
+        else if (_showOnlyPending && progress == 1.0)
           Semantics(
             liveRegion: true,
             child: Text(

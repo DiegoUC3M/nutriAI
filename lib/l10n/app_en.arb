@@ -187,6 +187,9 @@
   "shoppingListCopyFailed": "Couldn't copy the shopping list",
   "showOnlyPendingShoppingItems": "Show only items left to buy",
   "allShoppingItemsPurchased": "You've bought everything on this list.",
+  "shoppingSearchLabel": "Search ingredients",
+  "clearShoppingSearch": "Clear ingredient search",
+  "shoppingSearchNoResults": "No matching ingredients.",
   "uncheckAll": "Uncheck all",
   "purchasedProgress": "{checked} / {total} purchased",
   "@purchasedProgress": {

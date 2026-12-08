@@ -230,6 +230,112 @@ void main() {
       expect(find.text('0 / 2 comprados'), findsOneWidget);
     });
 
+    for (final (language, label, clear, query, tuna, noResults) in [
+      (
+        'es',
+        'Buscar ingredientes',
+        'Borrar búsqueda de ingredientes',
+        '  ATUN ',
+        'Atún',
+        'No se encontraron ingredientes.',
+      ),
+      (
+        'en',
+        'Search ingredients',
+        'Clear ingredient search',
+        '  TÚNA ',
+        'Tuna',
+        'No matching ingredients.',
+      ),
+    ]) {
+      testWidgets('searches localized ingredient names ($language)', (
+        tester,
+      ) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.binding.setSurfaceSize(const Size(420, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(
+              body: StepShoppingList(
+                dietDays: [
+                  DietDay(
+                    dayNumber: 1,
+                    meals: [
+                      Meal(
+                        name: 'Comida',
+                        items: [
+                          MealItem('Atún (100g)', 0, 0, 0, 0, grams: 100),
+                          MealItem('Arroz (80g)', 0, 0, 0, 0, grams: 80),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final search = find.widgetWithText(TextField, label);
+        final rice = find.text(language == 'es' ? 'Arroz' : 'Rice');
+        expect(rice, findsOneWidget);
+        await tester.enterText(search, query);
+        await tester.pumpAndSettle();
+        expect(find.text(tuna), findsOneWidget);
+        expect(rice, findsNothing);
+
+        await tester.enterText(search, 'zzzz');
+        await tester.pumpAndSettle();
+        expect(find.text(tuna), findsNothing);
+        expect(find.text(noResults), findsOneWidget);
+
+        await tester.tap(find.byTooltip(clear));
+        await tester.pumpAndSettle();
+        expect(find.text(noResults), findsNothing);
+        expect(find.text(tuna), findsOneWidget);
+        expect(rice, findsOneWidget);
+      });
+    }
+
+    testWidgets('search combines with pending without changing progress', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(shoppingList(eggsDiet));
+      await tester.pumpAndSettle();
+
+      final eggs = find.text('Huevos');
+      final rice = find.text('Arroz');
+      final search = find.byType(TextField);
+      final filter = find.widgetWithText(FilterChip, 'Mostrar solo lo que falta');
+      final progress = find.text('1 / 2 comprados');
+      await tester.tap(eggs);
+      await tester.pumpAndSettle();
+      await tester.enterText(search, 'hue');
+      await tester.pumpAndSettle();
+      expect(eggs, findsOneWidget);
+      expect(rice, findsNothing);
+
+      await tester.tap(filter);
+      await tester.pumpAndSettle();
+      expect(eggs, findsNothing);
+      expect(rice, findsNothing);
+      expect(progress, findsOneWidget);
+      expect(find.text('No se encontraron ingredientes.'), findsOneWidget);
+
+      await tester.enterText(search, 'arr');
+      await tester.pumpAndSettle();
+      expect(rice, findsOneWidget);
+      expect(progress, findsOneWidget);
+    });
+
     for (final (language, button, eggs, filter, feedback, expected) in [
       (
         'es',
@@ -278,6 +384,9 @@ void main() {
         await tester.tap(find.text(filter));
         await tester.pumpAndSettle();
         expect(find.text(eggs), findsNothing);
+        await tester.enterText(find.byType(TextField), 'zzzz');
+        await tester.pumpAndSettle();
+        expect(find.text(language == 'es' ? 'Arroz' : 'Rice'), findsNothing);
         await tester.tap(find.text(button));
         await tester.pumpAndSettle();
 

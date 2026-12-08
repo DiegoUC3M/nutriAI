@@ -481,6 +481,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'You\'ve bought everything on this list.';
 
   @override
+  String get shoppingSearchLabel => 'Search ingredients';
+
+  @override
+  String get clearShoppingSearch => 'Clear ingredient search';
+
+  @override
+  String get shoppingSearchNoResults => 'No matching ingredients.';
+
+  @override
   String get uncheckAll => 'Uncheck all';
 
   @override
