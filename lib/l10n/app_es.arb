@@ -151,6 +151,9 @@
   "shoppingListCopyFailed": "No se pudo copiar la lista de la compra",
   "showOnlyPendingShoppingItems": "Mostrar solo lo que falta",
   "allShoppingItemsPurchased": "Ya has comprado todo lo de la lista.",
+  "shoppingSearchLabel": "Buscar ingredientes",
+  "clearShoppingSearch": "Borrar búsqueda de ingredientes",
+  "shoppingSearchNoResults": "No se encontraron ingredientes.",
   "purchasedProgress": "{checked} / {total} comprados",
   "uncheckAll": "Desmarcar todo",
 

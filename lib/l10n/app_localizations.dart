@@ -923,6 +923,24 @@ abstract class AppLocalizations {
   /// **'You\'ve bought everything on this list.'**
   String get allShoppingItemsPurchased;
 
+  /// No description provided for @shoppingSearchLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Search ingredients'**
+  String get shoppingSearchLabel;
+
+  /// No description provided for @clearShoppingSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear ingredient search'**
+  String get clearShoppingSearch;
+
+  /// No description provided for @shoppingSearchNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching ingredients.'**
+  String get shoppingSearchNoResults;
+
   /// No description provided for @uncheckAll.
   ///
   /// In en, this message translates to:

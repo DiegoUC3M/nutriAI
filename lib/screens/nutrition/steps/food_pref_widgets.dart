@@ -3,6 +3,7 @@ import '../../../data/food_database.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
 import '../../../theme/app_theme.dart';
+import '../../../utils/food_search.dart';
 
 /// Shared widgets used across the food preference steps.
 
@@ -260,25 +261,8 @@ class FoodPreferencePicker extends StatefulWidget {
 }
 
 class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
-  static const _accentedLetters = {
-    'á': 'a',
-    'é': 'e',
-    'í': 'i',
-    'ó': 'o',
-    'ú': 'u',
-    'ü': 'u',
-    'ñ': 'n',
-  };
-  static final _accents = RegExp('[áéíóúüñ]');
-  static final _combiningMarks = RegExp(r'[\u0300-\u036f]');
-
   final _expandedGroups = <String>{};
   final _searchController = TextEditingController();
-
-  static String _normalize(String text) => text
-      .toLowerCase()
-      .replaceAll(_combiningMarks, '')
-      .replaceAllMapped(_accents, (match) => _accentedLetters[match[0]]!);
 
   @override
   void dispose() {
@@ -290,7 +274,7 @@ class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context);
-    final query = _normalize(_searchController.text.trim());
+    final query = normalizeFoodSearch(_searchController.text.trim());
     final isSearching = query.isNotEmpty;
     final groups = filteredFoodGroups(widget.allergies, widget.allergyExceptions)
         .map((group) => FoodGroup(
@@ -298,7 +282,8 @@ class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
               title: group.title,
               foods: group.foods.where((food) {
                 return !widget.excludedFoods.contains(food) &&
-                    (!isSearching || _normalize(tr(food, locale)).contains(query));
+                    (!isSearching ||
+                        normalizeFoodSearch(tr(food, locale)).contains(query));
               }).toList(),
             ))
         .where((group) => group.foods.isNotEmpty)
