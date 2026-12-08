@@ -18,6 +18,8 @@ import 'steps/step_diet_result.dart';
 import 'steps/step_shopping_list.dart';
 
 class NutritionFlowScreen extends StatefulWidget {
+  static const preferencesPrefsKey = 'saved_preferences';
+
   final bool isActive;
   final ValueChanged<List<DietDay>?>? onDietChanged;
   final VoidCallback? onGoToShoppingList;
@@ -56,35 +58,128 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
   String _sex = 'male';
   AutoMacroInputs _autoInputs = const AutoMacroInputs();
   String _activityLevel = 'moderate';
+  bool _userEditedPreferences = false;
 
   @override
   void initState() {
     super.initState();
     _updateAutoMacros();
-    _loadSavedDiet();
+    _loadSavedState();
   }
 
-  Future<void> _loadSavedDiet() async {
+  NutritionPreferences _currentPreferences() => NutritionPreferences(
+        allergies: Set.of(_allergies),
+        allergyExceptions: Set.of(_allergyExceptions),
+        favorites: Set.of(_favoritesFoods),
+        disliked: Set.of(_dislikedFoods),
+        autoMacros: _autoMacros,
+        goal: _goal,
+        sex: _sex,
+        autoInputs: _autoInputs,
+        activityLevel: _activityLevel,
+        protein: _protein,
+        carbs: _carbs,
+        fat: _fat,
+        days: _days,
+        mealsPerDay: _mealsPerDay,
+        varietyLevel: _varietyLevel,
+      );
+
+  void _applyPreferences(NutritionPreferences prefs) {
+    _allergies
+      ..clear()
+      ..addAll(prefs.allergies);
+    _allergyExceptions
+      ..clear()
+      ..addAll(prefs.allergyExceptions);
+    _favoritesFoods
+      ..clear()
+      ..addAll(prefs.favorites);
+    _dislikedFoods
+      ..clear()
+      ..addAll(prefs.disliked);
+    _autoMacros = prefs.autoMacros;
+    _goal = prefs.goal;
+    _sex = prefs.sex;
+    _autoInputs = prefs.autoInputs;
+    _activityLevel = prefs.activityLevel;
+    _protein = prefs.protein;
+    _carbs = prefs.carbs;
+    _fat = prefs.fat;
+    _days = prefs.days;
+    _mealsPerDay = prefs.mealsPerDay;
+    _varietyLevel = prefs.varietyLevel;
+    if (_autoMacros) {
+      _updateAutoMacros();
+    }
+  }
+
+  Future<void> _savePreferences() async {
     final prefs = await SharedPreferences.getInstance();
-    final json = prefs.getString('saved_diet');
-    if (json == null) return;
-    try {
-      final saved = jsonDecode(json);
-      final list = (saved is List ? saved : saved['diet']) as List;
-      final configJson = saved is List ? null : saved['config'];
-      final config = configJson == null
-          ? null
-          : MealPlanConfig.fromJson(configJson as Map<String, dynamic>);
-      final days = list.map((d) => DietDay.fromJson(d as Map<String, dynamic>)).toList();
-      if (!mounted || days.isEmpty) return;
-      setState(() {
+    await prefs.setString(
+      NutritionFlowScreen.preferencesPrefsKey,
+      jsonEncode(_currentPreferences().toJson()),
+    );
+  }
+
+  void _updatePreferences(VoidCallback update) {
+    _userEditedPreferences = true;
+    setState(update);
+    _savePreferences();
+  }
+
+  Future<void> _loadSavedState() async {
+    final prefs = await SharedPreferences.getInstance();
+    NutritionPreferences? savedPrefs;
+    final prefsJson = prefs.getString(NutritionFlowScreen.preferencesPrefsKey);
+    if (prefsJson != null) {
+      try {
+        savedPrefs = NutritionPreferences.fromJson(
+          jsonDecode(prefsJson) as Map<String, dynamic>,
+        );
+      } catch (e) {
+        debugPrint('Error loading saved preferences: $e');
+      }
+    }
+
+    List<DietDay>? days;
+    MealPlanConfig? config;
+    final dietJson = prefs.getString('saved_diet');
+    if (dietJson != null) {
+      try {
+        final saved = jsonDecode(dietJson);
+        final list = (saved is List ? saved : saved['diet']) as List;
+        final configJson = saved is List ? null : saved['config'];
+        config = configJson == null
+            ? null
+            : MealPlanConfig.fromJson(configJson as Map<String, dynamic>);
+        days = list
+            .map((d) => DietDay.fromJson(d as Map<String, dynamic>))
+            .toList();
+      } catch (e) {
+        debugPrint('Error loading saved diet: $e');
+      }
+    }
+
+    if (!mounted) return;
+    final prefsToApply = savedPrefs ??
+        (config == null ? null : NutritionPreferences.fromPlanConfig(config));
+    final hasDiet = days != null && days.isNotEmpty;
+    final shouldApplyPrefs = prefsToApply != null && !_userEditedPreferences;
+    if (!hasDiet && !shouldApplyPrefs) return;
+
+    setState(() {
+      if (shouldApplyPrefs) {
+        _applyPreferences(prefsToApply);
+      }
+      if (hasDiet) {
         _dietResult = days;
         _savedPlanConfig = config;
         _currentStep = 6;
-      });
+      }
+    });
+    if (hasDiet) {
       widget.onDietChanged?.call(_dietResult);
-    } catch (e) {
-      debugPrint('Error loading saved diet: $e');
     }
   }
 
@@ -131,11 +226,15 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
       _dietResult = null;
       _loadingMessage = l10n.goingBackToStep1;
     });
+    final hadPlanConfig = _savedPlanConfig != null;
     AdService.instance.showInterstitial(
       onDismissed: () {
         Future.delayed(const Duration(milliseconds: 800), () {
           if (!mounted) return;
           _clearSavedDiet();
+          if (hadPlanConfig) {
+            _savePreferences();
+          }
           _pageController.dispose();
           _pageController = PageController();
           setState(() {
@@ -195,8 +294,14 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
         final allowed = filteredFoodGroups(_allergies, _allergyExceptions)
             .expand((g) => g.foods)
             .toSet();
+        final prevFavCount = _favoritesFoods.length;
+        final prevDislikedCount = _dislikedFoods.length;
         _favoritesFoods.retainWhere(allowed.contains);
         _dislikedFoods.retainWhere(allowed.contains);
+        if (_favoritesFoods.length != prevFavCount ||
+            _dislikedFoods.length != prevDislikedCount) {
+          _savePreferences();
+        }
       }
       if (_currentStep == 5) {
         // Check pool sufficiency before generating
@@ -224,6 +329,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
   }
 
   void _startGeneration() {
+    _savePreferences();
     setState(() {
       _currentStep = 6;
       _isGenerating = true;
@@ -500,22 +606,23 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
                       StepAllergies(
                         allergies: _allergies,
                         allergyExceptions: _allergyExceptions,
-                        onAllergiesChanged: (v) => setState(() {}),
-                        onAllergyExceptionsChanged: (v) => setState(() {}),
+                        onAllergiesChanged: (v) => _updatePreferences(() {}),
+                        onAllergyExceptionsChanged: (v) =>
+                            _updatePreferences(() {}),
                       ),
                       StepFavorites(
                         favorites: _favoritesFoods,
                         allergies: _allergies,
                         allergyExceptions: _allergyExceptions,
                         excludedFoods: _dislikedFoods,
-                        onFavoritesChanged: (v) => setState(() {}),
+                        onFavoritesChanged: (v) => _updatePreferences(() {}),
                       ),
                       StepDisliked(
                         disliked: _dislikedFoods,
                         allergies: _allergies,
                         allergyExceptions: _allergyExceptions,
                         excludedFoods: _favoritesFoods,
-                        onDislikedChanged: (v) => setState(() {}),
+                        onDislikedChanged: (v) => _updatePreferences(() {}),
                       ),
                       StepMacrosConfig(
                         autoMacros: _autoMacros,
@@ -527,65 +634,63 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
                         autoInputs: _autoInputs,
                         activityLevel: _activityLevel,
                         onAutoMacrosChanged: (v) {
-                          _autoMacros = v;
-                          if (v) {
-                            setState(_updateAutoMacros);
-                          } else {
-                            const protein = StepMacrosConfig.proteinRange;
-                            const carbs = StepMacrosConfig.carbsRange;
-                            const fat = StepMacrosConfig.fatRange;
-                            setState(() {
+                          _updatePreferences(() {
+                            _autoMacros = v;
+                            if (v) {
+                              _updateAutoMacros();
+                            } else {
+                              const protein = StepMacrosConfig.proteinRange;
+                              const carbs = StepMacrosConfig.carbsRange;
+                              const fat = StepMacrosConfig.fatRange;
                               _protein = _protein.clamp(protein.min, protein.max);
                               _carbs = _carbs.clamp(carbs.min, carbs.max);
                               _fat = _fat.clamp(fat.min, fat.max);
-                            });
-                          }
+                            }
+                          });
                         },
-                        onProteinChanged: (v) => setState(() => _protein = v),
-                        onCarbsChanged: (v) => setState(() => _carbs = v),
-                        onFatChanged: (v) => setState(() => _fat = v),
-                        onGoalChanged: (v) {
+                        onProteinChanged: (v) =>
+                            _updatePreferences(() => _protein = v),
+                        onCarbsChanged: (v) =>
+                            _updatePreferences(() => _carbs = v),
+                        onFatChanged: (v) =>
+                            _updatePreferences(() => _fat = v),
+                        onGoalChanged: (v) => _updatePreferences(() {
                           _goal = v;
-                          setState(_updateAutoMacros);
-                        },
-                        onSexChanged: (v) {
+                          _updateAutoMacros();
+                        }),
+                        onSexChanged: (v) => _updatePreferences(() {
                           _sex = v;
-                          setState(_updateAutoMacros);
-                        },
-                        onAgeChanged: (v) {
-                          setState(() {
-                            _autoInputs = _autoInputs.copyWith(age: v);
-                            _updateAutoMacros();
-                          });
-                        },
-                        onWeightChanged: (v) {
-                          setState(() {
-                            _autoInputs = _autoInputs.copyWith(weight: v);
-                            _updateAutoMacros();
-                          });
-                        },
-                        onHeightChanged: (v) {
-                          setState(() {
-                            _autoInputs = _autoInputs.copyWith(height: v);
-                            _updateAutoMacros();
-                          });
-                        },
-                        onActivityChanged: (v) {
+                          _updateAutoMacros();
+                        }),
+                        onAgeChanged: (v) => _updatePreferences(() {
+                          _autoInputs = _autoInputs.copyWith(age: v);
+                          _updateAutoMacros();
+                        }),
+                        onWeightChanged: (v) => _updatePreferences(() {
+                          _autoInputs = _autoInputs.copyWith(weight: v);
+                          _updateAutoMacros();
+                        }),
+                        onHeightChanged: (v) => _updatePreferences(() {
+                          _autoInputs = _autoInputs.copyWith(height: v);
+                          _updateAutoMacros();
+                        }),
+                        onActivityChanged: (v) => _updatePreferences(() {
                           _activityLevel = v;
-                          setState(_updateAutoMacros);
-                        },
+                          _updateAutoMacros();
+                        }),
                       ),
                       StepDaysSelection(
                         days: _days,
-                        onDaysChanged: (v) => setState(() => _days = v),
+                        onDaysChanged: (v) =>
+                            _updatePreferences(() => _days = v),
                       ),
                       StepPlanConfig(
                         mealsPerDay: _mealsPerDay,
                         varietyLevel: _varietyLevel,
                         onMealsPerDayChanged: (v) =>
-                            setState(() => _mealsPerDay = v),
+                            _updatePreferences(() => _mealsPerDay = v),
                         onVarietyChanged: (v) =>
-                            setState(() => _varietyLevel = v),
+                            _updatePreferences(() => _varietyLevel = v),
                       ),
                     ],
                   )
@@ -644,6 +749,168 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
 }
 
 // Modelos de datos
+@immutable
+class NutritionPreferences {
+  static const _validGoals = {'lose', 'maintain', 'gain'};
+  static const _validSexes = {'male', 'female'};
+  static const _validActivities = {
+    'sedentary',
+    'light',
+    'moderate',
+    'active',
+    'very_active',
+  };
+  static const _validMealsPerDay = {3, 4, 5, 6};
+  static const _validVarieties = {'low', 'medium', 'high'};
+
+  final Set<String> allergies;
+  final Set<String> allergyExceptions;
+  final Set<String> favorites;
+  final Set<String> disliked;
+  final bool autoMacros;
+  final String goal;
+  final String sex;
+  final AutoMacroInputs autoInputs;
+  final String activityLevel;
+  final double protein;
+  final double carbs;
+  final double fat;
+  final int days;
+  final int mealsPerDay;
+  final String varietyLevel;
+
+  const NutritionPreferences({
+    required this.allergies,
+    required this.allergyExceptions,
+    required this.favorites,
+    required this.disliked,
+    required this.autoMacros,
+    required this.goal,
+    required this.sex,
+    required this.autoInputs,
+    required this.activityLevel,
+    required this.protein,
+    required this.carbs,
+    required this.fat,
+    required this.days,
+    required this.mealsPerDay,
+    required this.varietyLevel,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'allergies': allergies.toList(),
+        'allergyExceptions': allergyExceptions.toList(),
+        'favorites': favorites.toList(),
+        'disliked': disliked.toList(),
+        'autoMacros': autoMacros,
+        'goal': goal,
+        'sex': sex,
+        'age': autoInputs.age,
+        'weight': autoInputs.weight,
+        'height': autoInputs.height,
+        'activityLevel': activityLevel,
+        'protein': protein,
+        'carbs': carbs,
+        'fat': fat,
+        'days': days,
+        'mealsPerDay': mealsPerDay,
+        'varietyLevel': varietyLevel,
+      };
+
+  factory NutritionPreferences.fromPlanConfig(MealPlanConfig config) {
+    return NutritionPreferences(
+      allergies: Set.of(config.allergies),
+      allergyExceptions: Set.of(config.allergyExceptions),
+      favorites: Set.of(config.favorites),
+      disliked: Set.of(config.disliked),
+      autoMacros: false,
+      goal: 'maintain',
+      sex: 'male',
+      autoInputs: const AutoMacroInputs(),
+      activityLevel: 'moderate',
+      protein: _clampMacro(
+        config.targetProtein,
+        StepMacrosConfig.proteinRange,
+        150,
+      ),
+      carbs: _clampMacro(config.targetCarbs, StepMacrosConfig.carbsRange, 250),
+      fat: _clampMacro(config.targetFat, StepMacrosConfig.fatRange, 70),
+      days: config.days.clamp(1, 30),
+      mealsPerDay: _validMealsPerDay.contains(config.mealsPerDay)
+          ? config.mealsPerDay
+          : 5,
+      varietyLevel: _validVarieties.contains(config.varietyLevel)
+          ? config.varietyLevel
+          : 'medium',
+    );
+  }
+
+  factory NutritionPreferences.fromJson(Map<String, dynamic> json) {
+    final autoMacros = json['autoMacros'] is bool
+        ? json['autoMacros'] as bool
+        : true;
+    final goal = json['goal'];
+    final sex = json['sex'];
+    final activityLevel = json['activityLevel'];
+    final days = json['days'] is num ? (json['days'] as num).round() : 7;
+    final mealsPerDay = json['mealsPerDay'] is num
+        ? (json['mealsPerDay'] as num).round()
+        : 5;
+    final varietyLevel = json['varietyLevel'];
+    final rawProtein = (json['protein'] as num?)?.toDouble();
+    final rawCarbs = (json['carbs'] as num?)?.toDouble();
+    final rawFat = (json['fat'] as num?)?.toDouble();
+
+    return NutritionPreferences(
+      allergies: _stringSet(json['allergies']),
+      allergyExceptions: _stringSet(json['allergyExceptions']),
+      favorites: _stringSet(json['favorites']),
+      disliked: _stringSet(json['disliked']),
+      autoMacros: autoMacros,
+      goal: goal is String && _validGoals.contains(goal) ? goal : 'maintain',
+      sex: sex is String && _validSexes.contains(sex) ? sex : 'male',
+      autoInputs: AutoMacroInputs(
+        age: json['age'] is String ? json['age'] as String : '25',
+        weight: json['weight'] is String ? json['weight'] as String : '70',
+        height: json['height'] is String ? json['height'] as String : '170',
+      ),
+      activityLevel:
+          activityLevel is String && _validActivities.contains(activityLevel)
+              ? activityLevel
+              : 'moderate',
+      protein: autoMacros
+          ? (rawProtein != null && rawProtein.isFinite ? rawProtein : 150)
+          : _clampMacro(rawProtein, StepMacrosConfig.proteinRange, 150),
+      carbs: autoMacros
+          ? (rawCarbs != null && rawCarbs.isFinite ? rawCarbs : 250)
+          : _clampMacro(rawCarbs, StepMacrosConfig.carbsRange, 250),
+      fat: autoMacros
+          ? (rawFat != null && rawFat.isFinite ? rawFat : 70)
+          : _clampMacro(rawFat, StepMacrosConfig.fatRange, 70),
+      days: days.clamp(1, 30),
+      mealsPerDay: _validMealsPerDay.contains(mealsPerDay) ? mealsPerDay : 5,
+      varietyLevel:
+          varietyLevel is String && _validVarieties.contains(varietyLevel)
+              ? varietyLevel
+              : 'medium',
+    );
+  }
+
+  static Set<String> _stringSet(Object? raw) {
+    if (raw is! List) return {};
+    return raw.whereType<String>().toSet();
+  }
+
+  static double _clampMacro(
+    double? value,
+    ({double min, double max}) range,
+    double fallback,
+  ) {
+    if (value == null || !value.isFinite) return fallback;
+    return value.clamp(range.min, range.max).toDouble();
+  }
+}
+
 class MealItem {
   final String name;
   final double carbs;
