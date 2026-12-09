@@ -412,74 +412,86 @@ class _StepShoppingListState extends State<StepShoppingList> {
               const SizedBox(height: 10),
               ...category.value.map((entry) {
                 final isChecked = _checkedItems.contains(entry.name);
-                return GestureDetector(
-                  onTap: () => _toggleItem(entry.name),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: isChecked
-                          ? AppColors.secondary.withValues(alpha: 0.06)
-                          : AppColors.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
+                final borderRadius = BorderRadius.circular(10);
+                return MergeSemantics(
+                  child: Semantics(
+                    checked: isChecked,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.only(bottom: 6),
+                      decoration: BoxDecoration(
                         color: isChecked
-                            ? AppColors.secondary.withValues(alpha: 0.3)
-                            : AppColors.surfaceLight,
+                            ? AppColors.secondary.withValues(alpha: 0.06)
+                            : AppColors.surface,
+                        borderRadius: borderRadius,
+                        border: Border.all(
+                          color: isChecked
+                              ? AppColors.secondary.withValues(alpha: 0.3)
+                              : AppColors.surfaceLight,
+                        ),
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          width: 24,
-                          height: 24,
-                          decoration: BoxDecoration(
-                            color: isChecked
-                                ? AppColors.secondary
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: isChecked
-                                  ? AppColors.secondary
-                                  : AppColors.textMuted,
-                              width: 2,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          borderRadius: borderRadius,
+                          onTap: () => _toggleItem(entry.name),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
+                            child: Row(
+                              children: [
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    color: isChecked
+                                        ? AppColors.secondary
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: isChecked
+                                          ? AppColors.secondary
+                                          : AppColors.textMuted,
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: isChecked
+                                      ? const Icon(Icons.check,
+                                          size: 16, color: Colors.white)
+                                      : null,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    tr(entry.name, locale),
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                      color: isChecked
+                                          ? AppColors.textMuted
+                                          : AppColors.textPrimary,
+                                      decoration: isChecked
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  entry.quantity,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: isChecked
+                                        ? AppColors.textMuted
+                                        : AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: isChecked
-                              ? const Icon(Icons.check,
-                                  size: 16, color: Colors.white)
-                              : null,
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            tr(entry.name, locale),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: isChecked
-                                  ? AppColors.textMuted
-                                  : AppColors.textPrimary,
-                              decoration: isChecked
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          entry.quantity,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: isChecked
-                                ? AppColors.textMuted
-                                : AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 );
