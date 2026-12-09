@@ -24,7 +24,11 @@ String trMealItem(String name, Locale locale) {
   for (final entry in _cookingMethods.entries) {
     if (core.endsWith(' ${entry.key}')) {
       final foodName = core.substring(0, core.length - entry.key.length - 1);
-      return '${_en[foodName] ?? foodName} ${entry.value}$suffix';
+      final food = _en[foodName] ?? foodName;
+      // English puts the method first: "Barbecued cod", not "Cod barbecued".
+      final method = entry.value;
+      return '${method[0].toUpperCase()}${method.substring(1)} '
+          '${food[0].toLowerCase()}${food.substring(1)}$suffix';
     }
   }
 

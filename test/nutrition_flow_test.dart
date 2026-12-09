@@ -52,7 +52,7 @@ void main() {
         'Copy day plan',
         'Day plan copied',
         'Day 2\n\nBreakfast\n• Eggs (120g)\n\nLunch\n'
-            '• Chicken grilled (150g)\n• Rice (80g)',
+            '• Grilled chicken (150g)\n• Rice (80g)',
       ),
       (
         'es',
