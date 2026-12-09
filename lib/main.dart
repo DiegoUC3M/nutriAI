@@ -6,6 +6,7 @@ import 'screens/splash_screen.dart';
 import 'services/ad_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/main_shell.dart';
+import 'widgets/catalog_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,9 +33,12 @@ class MyApp extends StatelessWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       // ONLY FOR DEBUGGING: FORCES SPANISH LOCALE. If you want english, put "en"
       // locale: const Locale('en'),
-      home: SplashScreen(
-        nextScreen:
-            showOnboarding ? const _OnboardingGate() : const MainShell(),
+      home: CatalogGate(
+        child: SplashScreen(
+          nextScreen: showOnboarding
+              ? const _OnboardingGate()
+              : const MainShell(),
+        ),
       ),
     );
   }

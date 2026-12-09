@@ -1,20 +1,30 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'support/catalog_test_support.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gym_app/main.dart';
+import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
 
 void main() {
-  testWidgets('App launches without crashing', (WidgetTester tester) async {
+  useTestCatalog();
+  testWidgets('App launches into nutrition', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    // Ads use a custom request codec. Return a success envelope without
+    // decoding the SDK-specific payload or accessing the real ad service.
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+      'plugins.flutter.io/google_mobile_ads',
+      (_) async => const StandardMethodCodec().encodeSuccessEnvelope(null),
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+        'plugins.flutter.io/google_mobile_ads',
+        null,
+      ),
+    );
     await tester.pumpWidget(const MyApp(showOnboarding: false));
     await tester.pumpAndSettle();
-
-    // Verify the app renders the bottom navigation
-    expect(find.text('NUTRICIÓN'), findsOneWidget);
+    expect(find.byType(BottomNavigationBar), findsOneWidget);
+    expect(find.byType(NutritionFlowScreen), findsOneWidget);
   });
 }

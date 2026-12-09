@@ -113,7 +113,7 @@
   "mediumVariety": "Media",
   "mediumVarietyDesc": "Algo de variación día a día",
   "highVariety": "Alta",
-  "highVarietyDesc": "Máxima variedad, más ingredientes distintos cada día",
+  "highVarietyDesc": "Más platos distintos y menos repeticiones entre días",
 
   "dayN": "Día {n}",
   "caloriesLabel": "Calorías",
@@ -123,14 +123,14 @@
   "restartFlowDesc": "Volver al paso 1",
   "shoppingButton": "Compra",
   "adNotice": "Se mostrará un anuncio breve al regenerar o al volver al paso 1",
-  "generatingDiet": "Generando tu dieta con IA...",
+  "generatingDiet": "Preparando tu menú de platos...",
   "goingBackToStep1": "Volviendo al paso 1...",
-  "analyzingPreferences": "Analizando preferencias y macros",
+  "analyzingPreferences": "Combinando recetas según tus preferencias y macros",
   "noResults": "Sin resultados",
 
   "generateDietFirst": "Genera una dieta primero",
   "daysAndIngredients": "{days} días · {items} ingredientes",
-  "estimatedQuantities": "Cantidades estimadas en base a tu dieta",
+  "estimatedQuantities": "Suma de ingredientes del menú: pesos cocidos o listos para comer; avena en seco. No son pesos de compra en crudo.",
   "purchasedProgress": "{checked} / {total} comprados",
 
   "stepOf": "{current}/{total}",
@@ -155,5 +155,14 @@
   "nutritionalGoalsSub": "Macros y calorías",
   "sync": "Sincronización",
   "syncSub": "Estado de la nube",
-  "logOut": "Cerrar Sesión"
+  "logOut": "Cerrar Sesión",
+  "ingredientsAndPreparation": "Ingredientes y preparación",
+  "ingredientWeightsNote": "Pesos cocidos o listos para comer; avena en seco. Los macros son aproximados.",
+  "noCompatibleRecipes": "Faltan platos compatibles",
+  "noCompatibleRecipesFor": "No hay recetas compatibles para: {meals}. Revisa tus preferencias o el número de comidas. No se omitirán ingredientes ni restricciones para completar el menú.",
+  "dietGenerationFailed": "No se ha podido generar el menú. Revisa tus ajustes y vuelve a intentarlo.",
+  "reviewSavedPreferences": "Esta dieta antigua no guardaba tus preferencias. Revísalas antes de generar nuevos platos.",
+  "loadingCatalog": "Cargando el catálogo de platos...",
+  "catalogLoadFailed": "No se ha podido abrir el catálogo local. Vuelve a intentarlo.",
+  "retryCatalog": "Reintentar"
 }

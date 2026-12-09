@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../l10n/app_localizations.dart';
+import '../models/diet_plan.dart';
 import '../services/ad_service.dart';
 import '../theme/app_theme.dart';
 import '../screens/nutrition/nutrition_flow_screen.dart';

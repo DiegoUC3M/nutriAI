@@ -345,7 +345,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get highVarietyDesc =>
-      'Máxima variedad, más ingredientes distintos cada día';
+      'Más platos distintos y menos repeticiones entre días';
 
   @override
   String dayN(int n) {
@@ -375,13 +375,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'Se mostrará un anuncio breve al regenerar o al volver al paso 1';
 
   @override
-  String get generatingDiet => 'Generando tu dieta con IA...';
+  String get generatingDiet => 'Preparando tu menú de platos...';
 
   @override
   String get goingBackToStep1 => 'Volviendo al paso 1...';
 
   @override
-  String get analyzingPreferences => 'Analizando preferencias y macros';
+  String get analyzingPreferences =>
+      'Combinando recetas según tus preferencias y macros';
 
   @override
   String get noResults => 'Sin resultados';
@@ -395,7 +396,8 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get estimatedQuantities => 'Cantidades estimadas en base a tu dieta';
+  String get estimatedQuantities =>
+      'Suma de ingredientes del menú: pesos cocidos o listos para comer; avena en seco. No son pesos de compra en crudo.';
 
   @override
   String purchasedProgress(int checked, int total) {
@@ -470,4 +472,37 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get logOut => 'Cerrar Sesión';
+
+  @override
+  String get ingredientsAndPreparation => 'Ingredientes y preparación';
+
+  @override
+  String get ingredientWeightsNote =>
+      'Pesos cocidos o listos para comer; avena en seco. Los macros son aproximados.';
+
+  @override
+  String get noCompatibleRecipes => 'Faltan platos compatibles';
+
+  @override
+  String noCompatibleRecipesFor(String meals) {
+    return 'No hay recetas compatibles para: $meals. Revisa tus preferencias o el número de comidas. No se omitirán ingredientes ni restricciones para completar el menú.';
+  }
+
+  @override
+  String get dietGenerationFailed =>
+      'No se ha podido generar el menú. Revisa tus ajustes y vuelve a intentarlo.';
+
+  @override
+  String get reviewSavedPreferences =>
+      'Esta dieta antigua no guardaba tus preferencias. Revísalas antes de generar nuevos platos.';
+
+  @override
+  String get loadingCatalog => 'Cargando el catálogo de platos...';
+
+  @override
+  String get catalogLoadFailed =>
+      'No se ha podido abrir el catálogo local. Vuelve a intentarlo.';
+
+  @override
+  String get retryCatalog => 'Reintentar';
 }

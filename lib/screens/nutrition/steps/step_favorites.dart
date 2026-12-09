@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../data/food_database.dart';
+import '../../../data/recipe_database.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
 import '../../../theme/app_theme.dart';
@@ -32,7 +33,7 @@ class _StepFavoritesState extends State<StepFavorites> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context);
-    final groups = filteredFoodGroups(widget.allergies, widget.allergyExceptions)
+    final groups = recipeFoodGroups(widget.allergies, widget.allergyExceptions)
         .map((g) {
           final foods = g.foods.where((f) => !widget.excludedFoods.contains(f)).toList();
           return FoodGroup(emoji: g.emoji, title: g.title, foods: foods);
