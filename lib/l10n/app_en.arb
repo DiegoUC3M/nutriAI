@@ -134,7 +134,7 @@
   "mediumVariety": "Medium",
   "mediumVarietyDesc": "Some daily variation",
   "highVariety": "High",
-  "highVarietyDesc": "Maximum variety, more different ingredients each day",
+  "highVarietyDesc": "More different dishes and fewer repeats between days",
 
   "dayN": "Day {n}",
   "@dayN": {
@@ -176,9 +176,9 @@
   "discardPlanAction": "Discard plan",
   "shoppingButton": "Shopping",
   "adNotice": "A short ad will be shown before regenerating or going back to step 1",
-  "generatingDiet": "Generating your diet with AI...",
+  "generatingDiet": "Preparing your meal plan...",
   "goingBackToStep1": "Going back to step 1...",
-  "analyzingPreferences": "Analyzing preferences and macros",
+  "analyzingPreferences": "Matching recipes to your preferences and macros",
   "noResults": "No results",
 
   "generateDietFirst": "Generate a diet first",
@@ -189,7 +189,7 @@
       "items": { "type": "int" }
     }
   },
-  "estimatedQuantities": "Estimated quantities based on your diet",
+  "estimatedQuantities": "Total menu ingredients: cooked or ready-to-eat weights; oats are dry. These are not raw shopping weights.",
   "copyShoppingList": "Copy shopping list",
   "shoppingListCopied": "Shopping list copied",
   "shoppingListCopyFailed": "Couldn't copy the shopping list",
@@ -235,5 +235,15 @@
   "nutritionalGoalsSub": "Macros and calories",
   "sync": "Sync",
   "syncSub": "Cloud status",
-  "logOut": "Log Out"
+  "logOut": "Log Out",
+  "ingredientsAndPreparation": "Ingredients and preparation",
+  "ingredientWeightsNote": "Cooked or ready-to-eat weights; oats are weighed dry. Macros are approximate.",
+  "noCompatibleRecipes": "No compatible dishes",
+  "noCompatibleRecipesFor": "No compatible recipes for: {meals}. Review your preferences or the number of meals. Ingredients and restrictions will not be skipped to fill the menu.",
+  "dietGenerationFailed": "The meal plan could not be generated. Review your settings and try again.",
+  "reviewSavedPreferences": "This older plan did not save your preferences. Review them before generating new dishes.",
+  "@noCompatibleRecipesFor": {"placeholders": {"meals": {"type": "String"}}},
+  "loadingCatalog": "Loading the dish catalog...",
+  "catalogLoadFailed": "The local catalog could not be opened. Please try again.",
+  "retryCatalog": "Retry"
 }

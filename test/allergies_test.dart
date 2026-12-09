@@ -3,7 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_app/l10n/app_localizations.dart';
 import 'package:gym_app/screens/nutrition/steps/step_allergies.dart';
 
+import 'support/catalog_test_support.dart';
+
 void main() {
+  useTestCatalog();
   testWidgets('Collapsing fish details keeps the allergy and exceptions', (
     tester,
   ) async {

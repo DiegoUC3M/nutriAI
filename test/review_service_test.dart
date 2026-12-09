@@ -5,6 +5,8 @@ import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
 import 'package:gym_app/services/review_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/catalog_test_support.dart';
+
 class _FakeStore {
   bool available = true;
   int checks = 0;
@@ -22,6 +24,7 @@ class _FakeStore {
 }
 
 void main() {
+  useTestCatalog();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('asks for a review once, after the second plan', () async {

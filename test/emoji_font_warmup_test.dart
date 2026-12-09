@@ -8,6 +8,8 @@ import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
 import 'package:gym_app/widgets/emoji_font_warmup.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/catalog_test_support.dart';
+
 final _emoji = RegExp(
   '[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\u{2B06}\u{2194}-\u{21FF}\u{23E9}-\u{23FA}]',
   unicode: true,
@@ -36,6 +38,7 @@ Future<void> _generatePlan(WidgetTester tester) async {
 }
 
 void main() {
+  useTestCatalog();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('Every emoji in lib/ is warmed up on the web', () {

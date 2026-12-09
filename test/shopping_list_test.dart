@@ -6,7 +6,10 @@ import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
 import 'package:gym_app/screens/nutrition/steps/step_shopping_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/catalog_test_support.dart';
+
 void main() {
+  useTestCatalog();
   testWidgets('Shopping list converts egg weight to whole eggs', (
     tester,
   ) async {

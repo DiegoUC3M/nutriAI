@@ -5,13 +5,14 @@ import '../../../l10n/translations.dart';
 import '../../../services/ad_service.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/meal_planner.dart';
-import '../nutrition_flow_screen.dart';
+import '../../../models/diet_plan.dart';
 
 class StepDietResult extends StatefulWidget {
   final List<DietDay>? dietDays;
   final MealPlanConfig? planConfig;
   final bool isGenerating;
   final String? loadingMessage;
+  final String? errorMessage;
   final VoidCallback onRegenerate;
   final VoidCallback? onNewDiet;
   final ValueChanged<int>? onRegenerateDay;
@@ -24,6 +25,7 @@ class StepDietResult extends StatefulWidget {
     this.planConfig,
     required this.isGenerating,
     this.loadingMessage,
+    this.errorMessage,
     required this.onRegenerate,
     required this.onNewDiet,
     this.onRegenerateDay,
@@ -38,6 +40,16 @@ class StepDietResult extends StatefulWidget {
 class _StepDietResultState extends State<StepDietResult> {
   int _selectedDay = 0;
 
+  @override
+  void didUpdateWidget(covariant StepDietResult oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A freshly generated plan starts on day 1; regenerating a single day or
+    // meal keeps the day the user is looking at.
+    if (oldWidget.dietDays == null && widget.dietDays != null) {
+      _selectedDay = 0;
+    }
+  }
+
   Future<void> _copyDayPlan(DietDay day, int dayNumber) async {
     final l10n = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context);
@@ -45,7 +57,13 @@ class _StepDietResultState extends State<StepDietResult> {
     for (final meal in day.meals) {
       text.write('\n\n${tr(meal.name, locale)}');
       for (final item in meal.items) {
-        text.write('\n• ${trMealItem(item.name, locale)}');
+        text.write('\n• ${mealItemDisplayName(item, locale)}');
+        for (final ingredient in item.ingredients) {
+          text.write(
+            '\n  - ${tr(ingredient.name, locale)}: '
+            '${_formatGrams(ingredient.grams)} g',
+          );
+        }
       }
     }
 
@@ -56,9 +74,9 @@ class _StepDietResultState extends State<StepDietResult> {
       message = l10n.dayPlanCopyFailed;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -81,6 +99,14 @@ class _StepDietResultState extends State<StepDietResult> {
 
     return Column(
       children: [
+        if (widget.errorMessage != null)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              widget.errorMessage!,
+              style: const TextStyle(color: AppColors.error),
+            ),
+          ),
         // Day selector
         SizedBox(
           height: 56,
@@ -91,18 +117,17 @@ class _StepDietResultState extends State<StepDietResult> {
             itemBuilder: (context, index) {
               final isSelected = index == _selectedDay;
               return Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 child: GestureDetector(
                   onTap: () => setState(() => _selectedDay = index),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 18, vertical: 8),
+                      horizontal: 18,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.primary
-                          : AppColors.surface,
+                      color: isSelected ? AppColors.primary : AppColors.surface,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: isSelected
@@ -115,8 +140,9 @@ class _StepDietResultState extends State<StepDietResult> {
                         l10n.dayN(index + 1),
                         style: TextStyle(
                           fontSize: 13,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                           color: isSelected
                               ? Colors.white
                               : AppColors.textSecondary,
@@ -229,23 +255,37 @@ class _StepDietResultState extends State<StepDietResult> {
                 Row(
                   children: [
                     Expanded(
-                      child: SizedBox(
-                        height: 72,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 72),
                         child: OutlinedButton(
                           onPressed: widget.onRegenerate,
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 8),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
                           child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               const Icon(Icons.settings_outlined, size: 20),
                               const SizedBox(height: 4),
-                              Text(l10n.restartFlow, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              Text(
+                                l10n.restartFlow,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                               Text(
                                 l10n.restartFlowDesc,
-                                style: const TextStyle(fontSize: 9, color: AppColors.textMuted, fontWeight: FontWeight.w400),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 9,
+                                  color: AppColors.textMuted,
+                                  fontWeight: FontWeight.w400,
+                                ),
                               ),
                             ],
                           ),
@@ -254,23 +294,37 @@ class _StepDietResultState extends State<StepDietResult> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: SizedBox(
-                        height: 72,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 72),
                         child: OutlinedButton(
                           onPressed: widget.onNewDiet,
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 8),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
                           child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               const Icon(Icons.refresh, size: 20),
                               const SizedBox(height: 4),
-                              Text(l10n.regenerate, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              Text(
+                                l10n.regenerate,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                               Text(
                                 l10n.regenerateDesc,
-                                style: const TextStyle(fontSize: 9, color: AppColors.textMuted, fontWeight: FontWeight.w400),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 9,
+                                  color: AppColors.textMuted,
+                                  fontWeight: FontWeight.w400,
+                                ),
                               ),
                             ],
                           ),
@@ -285,10 +339,7 @@ class _StepDietResultState extends State<StepDietResult> {
                   Text(
                     l10n.adNotice,
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textMuted,
-                    ),
+                    style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                   ),
                 ],
                 const SizedBox(height: 8),
@@ -298,7 +349,10 @@ class _StepDietResultState extends State<StepDietResult> {
                   child: ElevatedButton.icon(
                     onPressed: widget.onGoToShoppingList,
                     icon: const Icon(Icons.shopping_cart_outlined, size: 18),
-                    label: Text(l10n.shoppingButton, overflow: TextOverflow.ellipsis),
+                    label: Text(
+                      l10n.shoppingButton,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.secondary,
                     ),
@@ -361,13 +415,37 @@ class _StepDietResultState extends State<StepDietResult> {
   Widget _buildEmptyState() {
     final l10n = AppLocalizations.of(context)!;
     return Center(
-      child: Text(
-        l10n.noResults,
-        style: const TextStyle(color: AppColors.textSecondary),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              widget.errorMessage ?? l10n.noResults,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: widget.onRegenerate,
+              child: Text(l10n.restartFlow),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
+
+/// Dish name in the user's language. Recipes carry their English name;
+/// plans saved before 1.0.7 only have the Spanish item text.
+String mealItemDisplayName(MealItem item, Locale locale) =>
+    locale.languageCode == 'en' && item.nameEn != null
+    ? item.nameEn!
+    : trMealItem(item.name, locale);
+
+String _formatGrams(double grams) =>
+    grams.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
 
 // ─── Reusable widgets ───────────────────────────────────────────
 
@@ -409,13 +487,19 @@ class _MacroBadge extends StatelessWidget {
             color: color,
           ),
         ),
-        Text(unit, style: const TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+        Text(
+          unit,
+          style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+        ),
         if (targetValue != null) ...[
           const SizedBox(height: 4),
           Text(
             AppLocalizations.of(context)!.dailyMacroTarget(targetValue),
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+            style: const TextStyle(
+              fontSize: 10,
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
       ],
@@ -449,9 +533,23 @@ class _MealCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(tr(meal.name, locale), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                child: Text(
+                  tr(meal.name, locale),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
               ),
-              Text('${meal.totalCalories} kcal', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primary)),
+              Text(
+                '${meal.totalCalories} kcal',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
               if (onSwap != null)
                 IconButton(
                   onPressed: onSwap,
@@ -463,17 +561,43 @@ class _MealCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          ...meal.items.map((item) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  children: [
-                    Container(width: 6, height: 6, decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.secondary)),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(trMealItem(item.name, locale), style: const TextStyle(fontSize: 14, color: AppColors.textSecondary))),
-                    Text('P:${item.protein.round()} C:${item.carbs.round()} $fatShort:${item.fat.round()}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted, fontFamily: 'monospace')),
-                  ],
-                ),
-              )),
+          ...meal.items.map(
+            (item) => item.ingredients.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.secondary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            trMealItem(item.name, locale),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          'P:${item.protein.round()} C:${item.carbs.round()} $fatShort:${item.fat.round()}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : _DishDetails(item: item),
+          ),
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
@@ -491,6 +615,93 @@ class _MealCard extends StatelessWidget {
   }
 }
 
+/// A recipe from the catalog: name, scaled ingredients and preparation.
+class _DishDetails extends StatelessWidget {
+  final MealItem item;
+  const _DishDetails({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context);
+    final l10n = AppLocalizations.of(context)!;
+    final preparation = locale.languageCode == 'en'
+        ? item.preparationEn
+        : item.preparation;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          mealItemDisplayName(item, locale),
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        // The meal card paints its own background, so the tile needs a
+        // Material of its own for the tap ripple to show.
+        Material(
+          type: MaterialType.transparency,
+          child: ExpansionTile(
+            key: ValueKey('${item.recipeId}-${item.servings}'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 12),
+            title: Text(
+              l10n.ingredientsAndPreparation,
+              style: const TextStyle(fontSize: 13, color: AppColors.secondary),
+            ),
+            children: [
+              ...item.ingredients.map(
+                (ingredient) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr(ingredient.name, locale),
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${_formatGrams(ingredient.grams)} g',
+                        style: const TextStyle(color: AppColors.textPrimary),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l10n.ingredientWeightsNote,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              if (preparation != null) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    preparation,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _MiniMacro extends StatelessWidget {
   final String label;
   final double value;
@@ -502,8 +713,18 @@ class _MiniMacro extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
-      child: Text('$label: ${value.round()}g', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        '$label: ${value.round()}g',
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
     );
   }
 }

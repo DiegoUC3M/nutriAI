@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../data/food_database.dart';
+import '../../../data/recipe_database.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
 import '../../../theme/app_theme.dart';
@@ -276,7 +277,9 @@ class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
     final locale = Localizations.localeOf(context);
     final query = normalizeFoodSearch(_searchController.text.trim());
     final isSearching = query.isNotEmpty;
-    final groups = filteredFoodGroups(widget.allergies, widget.allergyExceptions)
+    // Only foods that some recipe uses: a favorite or a dislike must be able
+    // to change the plan.
+    final groups = recipeFoodGroups(widget.allergies, widget.allergyExceptions)
         .map((group) => FoodGroup(
               emoji: group.emoji,
               title: group.title,
@@ -385,15 +388,16 @@ class _ExpandableCategoryCard extends StatelessWidget {
                 children: [
                   Text(emoji, style: const TextStyle(fontSize: 16)),
                   const SizedBox(width: 8),
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   if (count > 0)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),

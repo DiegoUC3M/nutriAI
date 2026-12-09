@@ -746,7 +746,7 @@ abstract class AppLocalizations {
   /// No description provided for @highVarietyDesc.
   ///
   /// In en, this message translates to:
-  /// **'Maximum variety, more different ingredients each day'**
+  /// **'More different dishes and fewer repeats between days'**
   String get highVarietyDesc;
 
   /// No description provided for @dayN.
@@ -872,7 +872,7 @@ abstract class AppLocalizations {
   /// No description provided for @generatingDiet.
   ///
   /// In en, this message translates to:
-  /// **'Generating your diet with AI...'**
+  /// **'Preparing your meal plan...'**
   String get generatingDiet;
 
   /// No description provided for @goingBackToStep1.
@@ -884,7 +884,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyzingPreferences.
   ///
   /// In en, this message translates to:
-  /// **'Analyzing preferences and macros'**
+  /// **'Matching recipes to your preferences and macros'**
   String get analyzingPreferences;
 
   /// No description provided for @noResults.
@@ -908,7 +908,7 @@ abstract class AppLocalizations {
   /// No description provided for @estimatedQuantities.
   ///
   /// In en, this message translates to:
-  /// **'Estimated quantities based on your diet'**
+  /// **'Total menu ingredients: cooked or ready-to-eat weights; oats are dry. These are not raw shopping weights.'**
   String get estimatedQuantities;
 
   /// No description provided for @copyShoppingList.
@@ -1102,6 +1102,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Log Out'**
   String get logOut;
+
+  /// No description provided for @ingredientsAndPreparation.
+  ///
+  /// In en, this message translates to:
+  /// **'Ingredients and preparation'**
+  String get ingredientsAndPreparation;
+
+  /// No description provided for @ingredientWeightsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Cooked or ready-to-eat weights; oats are weighed dry. Macros are approximate.'**
+  String get ingredientWeightsNote;
+
+  /// No description provided for @noCompatibleRecipes.
+  ///
+  /// In en, this message translates to:
+  /// **'No compatible dishes'**
+  String get noCompatibleRecipes;
+
+  /// No description provided for @noCompatibleRecipesFor.
+  ///
+  /// In en, this message translates to:
+  /// **'No compatible recipes for: {meals}. Review your preferences or the number of meals. Ingredients and restrictions will not be skipped to fill the menu.'**
+  String noCompatibleRecipesFor(String meals);
+
+  /// No description provided for @dietGenerationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The meal plan could not be generated. Review your settings and try again.'**
+  String get dietGenerationFailed;
+
+  /// No description provided for @reviewSavedPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'This older plan did not save your preferences. Review them before generating new dishes.'**
+  String get reviewSavedPreferences;
+
+  /// No description provided for @loadingCatalog.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the dish catalog...'**
+  String get loadingCatalog;
+
+  /// No description provided for @catalogLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The local catalog could not be opened. Please try again.'**
+  String get catalogLoadFailed;
+
+  /// No description provided for @retryCatalog.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retryCatalog;
 }
 
 class _AppLocalizationsDelegate

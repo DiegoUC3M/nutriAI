@@ -5,7 +5,10 @@ import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
 import 'package:gym_app/screens/nutrition/steps/step_macros_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/catalog_test_support.dart';
+
 void main() {
+  useTestCatalog();
   testWidgets('Switching to manual clamps the stored automatic macros', (
     tester,
   ) async {

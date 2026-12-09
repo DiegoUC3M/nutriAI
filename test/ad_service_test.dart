@@ -14,7 +14,10 @@ import 'package:gym_app/services/ad_service.dart';
 import 'package:gym_app/widgets/main_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/catalog_test_support.dart';
+
 void main() {
+  useTestCatalog();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('Ads are bypassed on desktop without a native plugin', () async {

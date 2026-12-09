@@ -6,7 +6,10 @@ import 'package:gym_app/screens/nutrition/steps/step_days_selection.dart';
 import 'package:gym_app/screens/nutrition/steps/step_macros_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/catalog_test_support.dart';
+
 void main() {
+  useTestCatalog();
   for (final language in ['en', 'es']) {
     testWidgets('Automatic macros require valid measurements ($language)', (
       tester,

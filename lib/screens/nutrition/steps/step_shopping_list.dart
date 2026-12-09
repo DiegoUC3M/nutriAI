@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
-import '../../../data/food_database.dart';
+import '../../../models/diet_plan.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/food_search.dart';
-import '../nutrition_flow_screen.dart';
+import '../../../utils/shopping_list.dart';
 
 class StepShoppingList extends StatefulWidget {
   final List<DietDay>? dietDays;
@@ -29,19 +29,15 @@ class StepShoppingList extends StatefulWidget {
       if (data['diet'] != _StepShoppingListState._signatureOf(previousDiet)) {
         return;
       }
-      final prevAgg = _StepShoppingListState._aggregateDiet(previousDiet);
-      final nextAgg = _StepShoppingListState._aggregateDiet(updatedDiet);
+      final prevAgg = _itemsById(previousDiet);
+      final nextAgg = _itemsById(updatedDiet);
       final preserved = <String>[];
-      for (final name in (data['checked'] as List).cast<String>()) {
-        final prev = prevAgg[name];
-        final next = nextAgg[name];
+      for (final key in (data['checked'] as List).cast<String>()) {
+        final prev = _lookup(prevAgg, key);
+        final next = _lookup(nextAgg, key);
         if (prev == null || next == null) continue;
-        final amountFits = next.totalGrams > 0 || prev.totalGrams > 0
-            ? next.totalGrams <= prev.totalGrams
-            : next.count <= prev.count;
-        if (amountFits) {
-          preserved.add(name);
-        }
+        // Keep the tick only if what was bought still covers the new plan.
+        if (next.grams <= prev.grams) preserved.add(next.id);
       }
       if (preserved.isEmpty) {
         await prefs.remove(checkedItemsPrefsKey);
@@ -59,6 +55,19 @@ class StepShoppingList extends StatefulWidget {
     }
   }
 
+  static Map<String, ShoppingListItem> _itemsById(List<DietDay> diet) => {
+        for (final item in buildShoppingList(diet).values.expand((l) => l))
+          item.id: item,
+      };
+
+  /// Ticks are stored by food id; versions before 1.0.8 stored the
+  /// Spanish food name, which still matches here.
+  static ShoppingListItem? _lookup(
+    Map<String, ShoppingListItem> items,
+    String key,
+  ) =>
+      items[key] ?? items.values.where((i) => i.name == key).firstOrNull;
+
   @override
   State<StepShoppingList> createState() => _StepShoppingListState();
 }
@@ -66,7 +75,7 @@ class StepShoppingList extends StatefulWidget {
 class _StepShoppingListState extends State<StepShoppingList> {
   final Set<String> _checkedItems = {};
   final _searchController = TextEditingController();
-  Map<String, List<_ShoppingEntry>>? _shoppingList;
+  Map<String, List<ShoppingListItem>>? _shoppingList;
   int _totalItems = 0;
   String? _dietSignature;
   bool _showOnlyPending = false;
@@ -92,7 +101,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
 
   void _buildList() {
     if (_shoppingList != null || widget.dietDays == null) return;
-    _shoppingList = _generateShoppingList();
+    _shoppingList = buildShoppingList(widget.dietDays!);
     _totalItems =
         _shoppingList!.values.fold<int>(0, (s, l) => s + l.length);
     _dietSignature = _signatureOf(widget.dietDays!);
@@ -115,12 +124,13 @@ class _StepShoppingListState extends State<StepShoppingList> {
     try {
       final data = jsonDecode(saved) as Map<String, dynamic>;
       if (data['diet'] != signature) return;
-      final names = _shoppingList!.values
-          .expand((entries) => entries)
-          .map((entry) => entry.name)
-          .toSet();
-      final restored =
-          (data['checked'] as List).cast<String>().where(names.contains);
+      final items = {
+        for (final item in _shoppingList!.values.expand((l) => l)) item.id: item,
+      };
+      final restored = (data['checked'] as List)
+          .cast<String>()
+          .map((key) => StepShoppingList._lookup(items, key)?.id)
+          .nonNulls;
       setState(() => _checkedItems.addAll(restored));
     } catch (e) {
       debugPrint('Error loading shopping list progress: $e');
@@ -142,9 +152,9 @@ class _StepShoppingListState extends State<StepShoppingList> {
     }
   }
 
-  void _toggleItem(String name) {
+  void _toggleItem(String id) {
     setState(() {
-      if (!_checkedItems.remove(name)) _checkedItems.add(name);
+      if (!_checkedItems.remove(id)) _checkedItems.add(id);
     });
     _saveCheckedItems();
   }
@@ -161,7 +171,10 @@ class _StepShoppingListState extends State<StepShoppingList> {
     for (final category in _shoppingList!.entries) {
       text.write('\n\n${tr(category.key, locale)}');
       for (final entry in category.value) {
-        text.write('\n• ${tr(entry.name, locale)} — ${entry.quantity}');
+        text.write(
+          '\n• ${tr(entry.name, locale)} — '
+          '${formatShoppingQuantity(entry, locale)}',
+        );
       }
     }
 
@@ -204,7 +217,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
                 category.value
                     .where((entry) {
                       return (!_showOnlyPending ||
-                              !_checkedItems.contains(entry.name)) &&
+                              !_checkedItems.contains(entry.id)) &&
                           (!isSearching ||
                               normalizeFoodSearch(tr(entry.name, locale))
                                   .contains(query));
@@ -382,12 +395,14 @@ class _StepShoppingListState extends State<StepShoppingList> {
             children: [
               Row(
                 children: [
-                  Text(
-                    tr(category.key, locale),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                  Flexible(
+                    child: Text(
+                      tr(category.key, locale),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -411,7 +426,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
               ),
               const SizedBox(height: 10),
               ...category.value.map((entry) {
-                final isChecked = _checkedItems.contains(entry.name);
+                final isChecked = _checkedItems.contains(entry.id);
                 final borderRadius = BorderRadius.circular(10);
                 return MergeSemantics(
                   child: Semantics(
@@ -434,7 +449,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
                         type: MaterialType.transparency,
                         child: InkWell(
                           borderRadius: borderRadius,
-                          onTap: () => _toggleItem(entry.name),
+                          onTap: () => _toggleItem(entry.id),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 12),
@@ -478,7 +493,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
                                   ),
                                 ),
                                 Text(
-                                  entry.quantity,
+                                  formatShoppingQuantity(entry, locale),
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
@@ -503,170 +518,4 @@ class _StepShoppingListState extends State<StepShoppingList> {
       ],
     );
   }
-
-  // ─── Shopping list generation from diet data ──────────────
-
-  static Map<String, _AggregatedItem> _aggregateDiet(List<DietDay> dietDays) {
-    final Map<String, _AggregatedItem> aggregated = {};
-
-    for (final day in dietDays) {
-      for (final meal in day.meals) {
-        for (final item in meal.items) {
-          for (final ing in _extractIngredients(item)) {
-            final existing = aggregated[ing.name];
-            if (existing != null) {
-              existing.totalGrams += ing.gramsPerServing;
-              existing.count++;
-            } else {
-              aggregated[ing.name] = _AggregatedItem(
-                count: 1,
-                totalGrams: ing.gramsPerServing,
-                category: ing.category,
-                unit: ing.unit,
-              );
-            }
-          }
-        }
-      }
-    }
-    return aggregated;
-  }
-
-  Map<String, List<_ShoppingEntry>> _generateShoppingList() {
-    final aggregated = _aggregateDiet(widget.dietDays!);
-
-    final result = <String, List<_ShoppingEntry>>{};
-    for (final entry in aggregated.entries) {
-      final data = entry.value;
-      final quantity = _formatQuantity(entry.key, data);
-      result.putIfAbsent(data.category, () => []);
-      result[data.category]!.add(_ShoppingEntry(entry.key, quantity));
-    }
-
-    const order = [
-      '🥩 Proteínas',
-      '🥛 Lácteos',
-      '🌾 Carbohidratos',
-      '🥬 Verduras y frutas',
-      '🥑 Grasas saludables',
-      '🧴 Suplementos y otros',
-    ];
-    final sorted = <String, List<_ShoppingEntry>>{};
-    for (final cat in order) {
-      if (result.containsKey(cat)) {
-        sorted[cat] = result[cat]!;
-      }
-    }
-    for (final entry in result.entries) {
-      sorted.putIfAbsent(entry.key, () => entry.value);
-    }
-    return sorted;
-  }
-
-  static List<_ExtractedIngredient> _extractIngredients(MealItem item) {
-    final parts = item.name.split(' con ');
-
-    if (parts.length >= 2) {
-      final mainName = _cleanName(parts[0]);
-      final secondaryName = _cleanName(parts.sublist(1).join(' con '));
-      final mainCat = _inferCategory(
-          mainName, item.protein * 0.65, item.carbs * 0.65, item.fat * 0.65);
-      final secCat = _inferCategory(secondaryName, item.protein * 0.35,
-          item.carbs * 0.35, item.fat * 0.35);
-      final mainGrams = item.grams * 0.65;
-      final secGrams = item.grams * 0.35;
-
-      return [
-        _ExtractedIngredient(mainName, mainGrams, mainCat, _unitForItem(mainName)),
-        _ExtractedIngredient(secondaryName, secGrams, secCat, _unitForItem(secondaryName)),
-      ];
-    }
-
-    final cleanedName = _cleanName(item.name);
-    final category = _inferCategory(cleanedName, item.protein, item.carbs, item.fat);
-    return [
-      _ExtractedIngredient(cleanedName, item.grams, category, _unitForItem(cleanedName)),
-    ];
-  }
-
-  static String _cleanName(String name) {
-    // Quitar gramaje "(130g)"
-    String clean = name.replaceAll(RegExp(r'\s*\([^)]*\)'), '');
-    // Quitar métodos de cocción (incluye variantes de género)
-    const methods = [
-      'a la plancha', 'al horno', 'a la parrilla', 'al vapor',
-      'salteado/a', 'salteado', 'salteada', 'salteadas', 'salteados',
-      'cocido', 'cocida', 'cocidos', 'cocidas',
-      'hervido', 'hervida', 'hervidos', 'hervidas',
-      'frito', 'frita', 'fritos', 'fritas',
-      'asado', 'asada', 'asados', 'asadas',
-    ];
-    for (final method in methods) {
-      clean = clean.replaceAll(RegExp('\\s+${RegExp.escape(method)}', caseSensitive: false), '');
-    }
-    return clean.trim();
-  }
-
-  static String _inferCategory(String name, double protein, double carbs, double fat) {
-    final food = foodByName[name];
-    if (food != null) return shoppingLabel(food.category);
-
-    // Fallback: heurística por macros para items desconocidos
-    final total = protein + carbs + fat;
-    if (total == 0) return '🧴 Suplementos y otros';
-    if (protein / total > 0.45) return '🥩 Proteínas';
-    if (carbs / total > 0.5) return '🌾 Carbohidratos';
-    if (fat / total > 0.45) return '🥑 Grasas saludables';
-    return '🧴 Suplementos y otros';
-  }
-
-  static String _unitForItem(String name) {
-    final food = foodByName[name];
-    if (food != null) return food.defaultUnit;
-    return 'g';
-  }
-
-  String _formatQuantity(String name, _AggregatedItem data) {
-    final totalAmount = data.totalGrams;
-    if (data.unit == 'ud') {
-      final food = foodByName[name]!;
-      final gramsPerUnit = food.gramsPerUnit ?? food.defaultServingG;
-      final count = totalAmount > 0
-          ? (totalAmount / gramsPerUnit).ceil()
-          : data.count;
-      final locale = Localizations.localeOf(context);
-      if (locale.languageCode == 'en') {
-        return '$count ${count == 1 ? 'unit' : 'units'}';
-      }
-      return '$count ${count == 1 ? 'unidad' : 'unidades'}';
-    }
-    if (data.unit == 'ml') {
-      if (totalAmount >= 1000) return '${(totalAmount / 1000).toStringAsFixed(1)} L';
-      return '${totalAmount.round()} ml';
-    }
-    if (totalAmount >= 1000) return '${(totalAmount / 1000).toStringAsFixed(1)} kg';
-    return '${totalAmount.round()} g';
-  }
-}
-
-class _ShoppingEntry {
-  final String name;
-  final String quantity;
-  const _ShoppingEntry(this.name, this.quantity);
-}
-
-class _ExtractedIngredient {
-  final String name;
-  final double gramsPerServing;
-  final String category;
-  final String unit;
-  const _ExtractedIngredient(this.name, this.gramsPerServing, this.category, this.unit);
-}
-
-class _AggregatedItem {
-  int count;
-  double totalGrams;
-  final String category;
-  final String unit;
-  _AggregatedItem({required this.count, required this.totalGrams, required this.category, required this.unit});
 }
