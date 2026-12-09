@@ -19,8 +19,9 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "8.13.2" apply false
-    id("org.jetbrains.kotlin.android") version "2.3.21" apply false
+    id("com.android.application") version "9.5.3" apply false
+    // Override the Kotlin Gradle Plugin bundled with AGP to fix CVE-2026-53914.
+    id("org.jetbrains.kotlin.android") version "2.4.21" apply false
 }
 
 include(":app")
