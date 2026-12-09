@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -701,6 +702,84 @@ void main() {
         expect(find.textContaining('1 / '), findsOneWidget);
       },
     );
+  });
+
+  group('Swap a single meal', () {
+    for (final (language, buttonLabel, snackbarText) in [
+      ('en', 'Swap meal', 'Lunch: new option'),
+      ('es', 'Cambiar comida', 'Almuerzo: nueva opción'),
+    ]) {
+      testWidgets(
+        'replaces only the tapped meal and persists it ($language)',
+        (tester) async {
+          const config = MealPlanConfig(
+            targetProtein: 140,
+            targetCarbs: 180,
+            targetFat: 50,
+            days: 1,
+            mealsPerDay: 3,
+            varietyLevel: 'medium',
+            favorites: {},
+            allergies: {},
+            disliked: {},
+          );
+          final day = MealPlanner.generateDay(
+            config,
+            dayNumber: 1,
+            random: Random(4),
+          );
+          SharedPreferences.setMockInitialValues({
+            'saved_diet': jsonEncode({
+              'diet': [day.toJson()],
+              'config': config.toJson(),
+            }),
+          });
+
+          await tester.binding.setSurfaceSize(const Size(800, 1400));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: Locale(language),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const MainShell(),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final swapButtons = find.byTooltip(buttonLabel);
+          expect(swapButtons, findsNWidgets(3));
+          await tester.tap(swapButtons.at(1));
+          await tester.pumpAndSettle();
+
+          expect(find.text(snackbarText), findsOneWidget);
+
+          final prefs = await SharedPreferences.getInstance();
+          final decoded =
+              jsonDecode(prefs.getString('saved_diet')!) as Map<String, dynamic>;
+          final saved = DietDay.fromJson(
+            (decoded['diet'] as List).single as Map<String, dynamic>,
+          );
+          List<String> names(Meal meal) =>
+              meal.items.map((i) => i.name).toList();
+          expect(saved.meals.length, 3);
+          expect(names(saved.meals[0]), names(day.meals[0]));
+          expect(names(saved.meals[2]), names(day.meals[2]));
+          expect(saved.meals[1].name, 'Almuerzo');
+          expect(names(saved.meals[1]), isNot(names(day.meals[1])));
+        },
+      );
+    }
+
+    testWidgets('hides the swap button when the plan has no saved settings', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        'saved_diet': jsonEncode({'diet': _savedDays}),
+      });
+      await _openSavedPlan(tester);
+      expect(find.byTooltip('Swap meal'), findsNothing);
+    });
   });
 
   group('Persist nutrition preferences', () {

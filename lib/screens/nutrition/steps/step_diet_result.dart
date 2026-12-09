@@ -15,6 +15,7 @@ class StepDietResult extends StatefulWidget {
   final VoidCallback onRegenerate;
   final VoidCallback? onNewDiet;
   final ValueChanged<int>? onRegenerateDay;
+  final void Function(int dayIndex, int mealIndex)? onRegenerateMeal;
   final VoidCallback onGoToShoppingList;
 
   const StepDietResult({
@@ -26,6 +27,7 @@ class StepDietResult extends StatefulWidget {
     required this.onRegenerate,
     required this.onNewDiet,
     this.onRegenerateDay,
+    this.onRegenerateMeal,
     required this.onGoToShoppingList,
   });
 
@@ -205,8 +207,14 @@ class _StepDietResultState extends State<StepDietResult> {
                   ),
                 );
               }
-              final meal = currentDay.meals[index - 1];
-              return _MealCard(meal: meal);
+              final mealIndex = index - 1;
+              final onRegenerateMeal = widget.onRegenerateMeal;
+              return _MealCard(
+                meal: currentDay.meals[mealIndex],
+                onSwap: onRegenerateMeal == null
+                    ? null
+                    : () => onRegenerateMeal(_selectedDay, mealIndex),
+              );
             },
           ),
         ),
@@ -417,12 +425,14 @@ class _MacroBadge extends StatelessWidget {
 
 class _MealCard extends StatelessWidget {
   final Meal meal;
+  final VoidCallback? onSwap;
 
-  const _MealCard({required this.meal});
+  const _MealCard({required this.meal, this.onSwap});
 
   @override
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context);
+    final l10n = AppLocalizations.of(context)!;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -435,10 +445,19 @@ class _MealCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(tr(meal.name, locale), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+              Expanded(
+                child: Text(tr(meal.name, locale), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+              ),
               Text('${meal.totalCalories} kcal', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primary)),
+              if (onSwap != null)
+                IconButton(
+                  onPressed: onSwap,
+                  icon: const Icon(Icons.swap_horiz, size: 20),
+                  tooltip: l10n.swapMeal,
+                  color: AppColors.textSecondary,
+                  visualDensity: VisualDensity.compact,
+                ),
             ],
           ),
           const SizedBox(height: 10),

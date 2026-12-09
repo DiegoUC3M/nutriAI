@@ -797,6 +797,24 @@ abstract class AppLocalizations {
   /// **'Day {n} updated'**
   String dayRegenerated(int n);
 
+  /// No description provided for @swapMeal.
+  ///
+  /// In en, this message translates to:
+  /// **'Swap meal'**
+  String get swapMeal;
+
+  /// No description provided for @mealRegenerated.
+  ///
+  /// In en, this message translates to:
+  /// **'{meal}: new option'**
+  String mealRegenerated(String meal);
+
+  /// No description provided for @mealSwapUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No other option for this meal with your preferences'**
+  String get mealSwapUnavailable;
+
   /// No description provided for @regenerate.
   ///
   /// In en, this message translates to:
