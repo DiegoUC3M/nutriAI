@@ -433,6 +433,8 @@ class _MealCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context);
     final l10n = AppLocalizations.of(context)!;
+    // Fat initial in the user's language: "F" (Fat) or "G" (Grasa).
+    final fatShort = l10n.fatLabel.substring(0, 1);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -468,7 +470,7 @@ class _MealCard extends StatelessWidget {
                     Container(width: 6, height: 6, decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.secondary)),
                     const SizedBox(width: 10),
                     Expanded(child: Text(trMealItem(item.name, locale), style: const TextStyle(fontSize: 14, color: AppColors.textSecondary))),
-                    Text('P:${item.protein.round()} C:${item.carbs.round()} G:${item.fat.round()}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted, fontFamily: 'monospace')),
+                    Text('P:${item.protein.round()} C:${item.carbs.round()} $fatShort:${item.fat.round()}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted, fontFamily: 'monospace')),
                   ],
                 ),
               )),
@@ -480,7 +482,7 @@ class _MealCard extends StatelessWidget {
               const SizedBox(width: 8),
               _MiniMacro('C', meal.totalCarbs, AppColors.primaryLight),
               const SizedBox(width: 8),
-              _MiniMacro('G', meal.totalFat, AppColors.warning),
+              _MiniMacro(fatShort, meal.totalFat, AppColors.warning),
             ],
           ),
         ],
