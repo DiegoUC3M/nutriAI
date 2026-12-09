@@ -115,6 +115,39 @@ void main() {
       ),
     );
 
+    testWidgets('ingredients expose checkbox state and respond to the keyboard', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(shoppingList(eggsDiet));
+      await tester.pumpAndSettle();
+
+      final eggs = find.bySemanticsLabel('Huevos\n5 unidades');
+      expect(
+        tester.semantics.find(eggs),
+        isSemantics(
+          hasCheckedState: true,
+          isChecked: false,
+          hasTapAction: true,
+        ),
+      );
+
+      await tester.tap(find.byType(TextField));
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(tester.semantics.find(eggs), isSemantics(isFocused: true));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(
+        tester.semantics.find(eggs),
+        isSemantics(hasCheckedState: true, isChecked: true),
+      );
+      expect(find.text('1 / 2 comprados'), findsOneWidget);
+      semantics.dispose();
+    });
+
     testWidgets('survives reopening the app', (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(shoppingList(eggsDiet));
