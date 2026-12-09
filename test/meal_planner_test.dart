@@ -269,6 +269,50 @@ void main() {
     }
   });
 
+  test('MealPlanner.regenerateMeal finds allowed alternatives with low variety', () {
+    const allowed = {
+      'Pollo', 'Pavo', 'Arroz', 'Patata', 'Brócoli', 'Espinacas',
+      'Aceite de oliva',
+    };
+    final config = MealPlanConfig(
+      targetProtein: 140,
+      targetCarbs: 180,
+      targetFat: 50,
+      days: 3,
+      mealsPerDay: 3,
+      varietyLevel: 'low',
+      favorites: {},
+      allergies: {},
+      disliked: foodDatabase
+          .map((food) => food.name)
+          .where((name) => !allowed.contains(name))
+          .toSet(),
+    );
+    const lunch = Meal(name: 'Almuerzo', items: [
+      MealItem('Pollo a la plancha (180g)', 0, 56, 6, 290, grams: 180),
+      MealItem('Arroz (90g)', 70, 6, 1, 320, grams: 90),
+      MealItem('Brócoli al vapor (150g)', 10, 4, 1, 50, grams: 150),
+      MealItem('Aceite de oliva (10g)', 0, 0, 10, 90, grams: 10),
+    ]);
+    const day = DietDay(dayNumber: 2, meals: [
+      Meal(name: 'Desayuno', items: [MealItem('Avena (80g)', 48, 10, 5, 300)]),
+      lunch,
+      Meal(name: 'Cena', items: [MealItem('Huevos (120g)', 1, 15, 12, 170)]),
+    ]);
+    const recent = DietDay(dayNumber: 1, meals: [lunch, lunch, lunch]);
+
+    for (var seed = 0; seed < 10; seed++) {
+      final updated = MealPlanner.regenerateMeal(
+        config,
+        day: day,
+        mealIndex: 1,
+        recentDays: [recent],
+        random: Random(seed),
+      );
+      expect(updated, isNotNull, reason: 'seed $seed');
+    }
+  });
+
   test('MealPlanner.regenerateMeal returns null without an alternative or for a stale slot', () {
     final egg = foodByName['Huevos']!;
     final onlyEggs = MealPlanConfig(

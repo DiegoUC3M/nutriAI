@@ -285,15 +285,18 @@ class MealPlanner {
     var bestError = double.infinity;
     const attempts = 8;
     for (var attempt = 0; attempt < attempts; attempt++) {
+      // Low variety may limit picks to foods the current meal already uses;
+      // if the seeded attempts found nothing new, retry without that history.
+      final seeded = best != null || attempt < attempts ~/ 2;
       final candidate = _buildDay(
         dayNumber: day.dayNumber,
         slots: slots,
         pool: pool,
         config: config,
         rng: rng,
-        recentProteins: List<String>.of(seededProteins),
-        recentCarbs: List<String>.of(seededCarbs),
-        recentVeggies: List<String>.of(seededVeggies),
+        recentProteins: seeded ? List<String>.of(seededProteins) : [],
+        recentCarbs: seeded ? List<String>.of(seededCarbs) : [],
+        recentVeggies: seeded ? List<String>.of(seededVeggies) : [],
       ).meals[mealIndex];
       if (candidate.items.isEmpty ||
           _mealSignature(candidate) == currentSignature) {
