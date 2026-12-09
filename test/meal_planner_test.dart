@@ -213,6 +213,105 @@ void main() {
     }
   });
 
+  test('MealPlanner.regenerateMeal swaps only the chosen meal and stays near targets', () {
+    final config = MealPlanConfig(
+      targetProtein: 140.0,
+      targetCarbs: 180.0,
+      targetFat: 50.0,
+      days: 2,
+      mealsPerDay: 4,
+      varietyLevel: 'medium',
+      favorites: {},
+      allergies: {'Gluten'},
+      disliked: {'Atún'},
+    );
+    String foods(Meal meal) => (meal.items
+            .map((i) => i.name.replaceAll(RegExp(r'\s*\([^)]*\)'), ''))
+            .toList()
+          ..sort())
+        .join('|');
+
+    for (var seed = 0; seed < 10; seed++) {
+      final day = MealPlanner.generateDay(
+        config,
+        dayNumber: 2,
+        random: Random(seed),
+      );
+      for (var mealIndex = 0; mealIndex < day.meals.length; mealIndex++) {
+        final updated = MealPlanner.regenerateMeal(
+          config,
+          day: day,
+          mealIndex: mealIndex,
+          random: Random(seed + 100),
+        );
+        expect(updated, isNotNull);
+        expect(updated!.dayNumber, 2);
+        expect(updated.meals.length, day.meals.length);
+        for (var i = 0; i < day.meals.length; i++) {
+          expect(updated.meals[i].name, day.meals[i].name);
+          if (i != mealIndex) {
+            expect(identical(updated.meals[i], day.meals[i]), isTrue);
+          }
+        }
+        expect(
+          foods(updated.meals[mealIndex]),
+          isNot(foods(day.meals[mealIndex])),
+        );
+        expect(
+          updated.totalCalories,
+          closeTo(config.targetCalories, config.targetCalories * 0.15),
+        );
+        for (final item in updated.meals[mealIndex].items) {
+          expect(item.name.contains('Atún'), isFalse);
+          expect(item.name.startsWith('Pan integral'), isFalse);
+        }
+      }
+    }
+  });
+
+  test('MealPlanner.regenerateMeal returns null without an alternative or for a stale slot', () {
+    final egg = foodByName['Huevos']!;
+    final onlyEggs = MealPlanConfig(
+      targetProtein: 100,
+      targetCarbs: 50,
+      targetFat: 40,
+      days: 1,
+      mealsPerDay: 3,
+      varietyLevel: 'low',
+      favorites: {},
+      allergies: {},
+      disliked: foodDatabase
+          .map((food) => food.name)
+          .where((name) => name != egg.name)
+          .toSet(),
+    );
+    final day = MealPlanner.generateDay(onlyEggs, dayNumber: 1, random: Random(1));
+    expect(
+      MealPlanner.regenerateMeal(onlyEggs, day: day, mealIndex: 0, random: Random(2)),
+      isNull,
+    );
+    expect(
+      MealPlanner.regenerateMeal(onlyEggs, day: day, mealIndex: 5),
+      isNull,
+    );
+
+    final fourMeals = MealPlanConfig(
+      targetProtein: 100,
+      targetCarbs: 50,
+      targetFat: 40,
+      days: 1,
+      mealsPerDay: 4,
+      varietyLevel: 'low',
+      favorites: {},
+      allergies: {},
+      disliked: {},
+    );
+    expect(
+      MealPlanner.regenerateMeal(fourMeals, day: day, mealIndex: 0),
+      isNull,
+    );
+  });
+
   test('MealPlanner.generateDay terminates when pool has no alternative foods', () {
     final egg = foodByName['Huevos']!;
     final config = MealPlanConfig(

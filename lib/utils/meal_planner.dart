@@ -244,6 +244,96 @@ class MealPlanner {
     return candidate;
   }
 
+  /// Replaces only `day.meals[mealIndex]`, keeping the rest of the day, and
+  /// picks the candidate whose day totals land closest to the targets.
+  /// Returns null when no different meal can be built.
+  static DietDay? regenerateMeal(
+    MealPlanConfig config, {
+    required DietDay day,
+    required int mealIndex,
+    List<DietDay> recentDays = const [],
+    Random? random,
+  }) {
+    if (mealIndex < 0 || mealIndex >= day.meals.length) return null;
+    final rng = random ?? Random();
+    final slots = _slotConfigs[config.mealsPerDay] ?? _slotConfigs[5]!;
+    final current = day.meals[mealIndex];
+    if (slots.length != day.meals.length ||
+        slots[mealIndex].name != current.name) {
+      return null;
+    }
+    final pool = _filterPool(config);
+    final otherMeals = DietDay(
+      dayNumber: day.dayNumber,
+      meals: [
+        for (var i = 0; i < day.meals.length; i++)
+          if (i != mealIndex) day.meals[i],
+      ],
+    );
+    final seededProteins = <String>[];
+    final seededCarbs = <String>[];
+    final seededVeggies = <String>[];
+    _seedRecentFromDays(
+      [...recentDays, otherMeals],
+      seededProteins,
+      seededCarbs,
+      seededVeggies,
+    );
+
+    final currentSignature = _mealSignature(current);
+    DietDay? best;
+    var bestError = double.infinity;
+    const attempts = 8;
+    for (var attempt = 0; attempt < attempts; attempt++) {
+      final candidate = _buildDay(
+        dayNumber: day.dayNumber,
+        slots: slots,
+        pool: pool,
+        config: config,
+        rng: rng,
+        recentProteins: List<String>.of(seededProteins),
+        recentCarbs: List<String>.of(seededCarbs),
+        recentVeggies: List<String>.of(seededVeggies),
+      ).meals[mealIndex];
+      if (candidate.items.isEmpty ||
+          _mealSignature(candidate) == currentSignature) {
+        continue;
+      }
+      final updated = DietDay(
+        dayNumber: day.dayNumber,
+        meals: List<Meal>.of(day.meals)..[mealIndex] = candidate,
+      );
+      final error = _relativeError(updated.totalProtein, config.targetProtein) +
+          _relativeError(updated.totalCarbs, config.targetCarbs) +
+          _relativeError(updated.totalFat, config.targetFat);
+      if (error < bestError) {
+        best = updated;
+        bestError = error;
+      }
+    }
+    return best;
+  }
+
+  static double _relativeError(double value, double target) {
+    if (target <= 0) return 0;
+    final delta = (value - target) / target;
+    return delta * delta;
+  }
+
+  static String _mealSignature(Meal meal) =>
+      (meal.items.map((i) => _baseFoodName(i.name)).toList()..sort()).join('|');
+
+  static String _baseFoodName(String itemName) {
+    var name = itemName.replaceAll(RegExp(r'\s*\([^)]*\)'), '');
+    for (final method in _cookingMethods) {
+      name = name.replaceAll(
+        RegExp('\\s+${RegExp.escape(method)}\$', caseSensitive: false),
+        '',
+      );
+    }
+    return name.trim();
+  }
+
   static void _seedRecentFromDays(
     List<DietDay> days,
     List<String> recentProteins,
@@ -253,14 +343,7 @@ class MealPlanner {
     for (final day in days) {
       for (final meal in day.meals) {
         for (final item in meal.items) {
-          var name = item.name.replaceAll(RegExp(r'\s*\([^)]*\)'), '');
-          for (final method in _cookingMethods) {
-            name = name.replaceAll(
-              RegExp('\\s+${RegExp.escape(method)}\$', caseSensitive: false),
-              '',
-            );
-          }
-          final food = foodByName[name.trim()];
+          final food = foodByName[_baseFoodName(item.name)];
           if (food == null) continue;
           switch (food.category) {
             case FoodCategory.protein:

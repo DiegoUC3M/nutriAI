@@ -404,6 +404,18 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get swapMeal => 'Cambiar comida';
+
+  @override
+  String mealRegenerated(String meal) {
+    return '$meal: nueva opción';
+  }
+
+  @override
+  String get mealSwapUnavailable =>
+      'No hay otra opción para esta comida con tus preferencias';
+
+  @override
   String get regenerate => 'Regenerar';
 
   @override

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/food_database.dart';
 import '../../l10n/app_localizations.dart';
+import '../../l10n/translations.dart';
 import '../../services/ad_service.dart';
 import '../../services/review_service.dart';
 import '../../theme/app_theme.dart';
@@ -476,27 +477,85 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
         previousDay: previousDay,
         recentDays: recentDays,
       );
-      final updated = List<DietDay>.of(currentDiet);
-      updated[dayIndex] = replacement;
-      await _saveDiet(updated, config);
-      await StepShoppingList.preserveUnchangedCheckedItems(
-        previousDiet: currentDiet,
-        updatedDiet: updated,
+      await _replaceDay(
+        currentDiet,
+        dayIndex,
+        replacement,
+        config,
+        (l10n) => l10n.dayRegenerated(previousDay.dayNumber),
       );
-      if (!mounted || !identical(_dietResult, currentDiet)) return;
-      setState(() {
-        _dietResult = updated;
-      });
-      widget.onDietChanged?.call(_dietResult);
-      final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(l10n.dayRegenerated(previousDay.dayNumber))),
-        );
     } finally {
       _isRegeneratingDay = false;
     }
+  }
+
+  Future<void> _regenerateMeal(int dayIndex, int mealIndex) async {
+    if (_isRegeneratingDay) return;
+    final config = _savedPlanConfig;
+    final currentDiet = _dietResult;
+    if (config == null ||
+        currentDiet == null ||
+        dayIndex < 0 ||
+        dayIndex >= currentDiet.length) {
+      return;
+    }
+    final day = currentDiet[dayIndex];
+    if (mealIndex < 0 || mealIndex >= day.meals.length) return;
+    _isRegeneratingDay = true;
+    try {
+      final replacement = MealPlanner.regenerateMeal(
+        config,
+        day: day,
+        mealIndex: mealIndex,
+        recentDays: [
+          for (var i = 0; i < currentDiet.length; i++)
+            if (i != dayIndex) currentDiet[i],
+        ],
+      );
+      final mealLabel =
+          tr(day.meals[mealIndex].name, Localizations.localeOf(context));
+      if (replacement == null) {
+        final l10n = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(l10n.mealSwapUnavailable)));
+        return;
+      }
+      await _replaceDay(
+        currentDiet,
+        dayIndex,
+        replacement,
+        config,
+        (l10n) => l10n.mealRegenerated(mealLabel),
+      );
+    } finally {
+      _isRegeneratingDay = false;
+    }
+  }
+
+  Future<void> _replaceDay(
+    List<DietDay> currentDiet,
+    int dayIndex,
+    DietDay replacement,
+    MealPlanConfig config,
+    String Function(AppLocalizations l10n) message,
+  ) async {
+    final updated = List<DietDay>.of(currentDiet);
+    updated[dayIndex] = replacement;
+    await _saveDiet(updated, config);
+    await StepShoppingList.preserveUnchangedCheckedItems(
+      previousDiet: currentDiet,
+      updatedDiet: updated,
+    );
+    if (!mounted || !identical(_dietResult, currentDiet)) return;
+    setState(() {
+      _dietResult = updated;
+    });
+    widget.onDietChanged?.call(_dietResult);
+    final l10n = AppLocalizations.of(context)!;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message(l10n))));
   }
 
   void _generateDiet(MealPlanConfig config) {
@@ -702,6 +761,8 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
                     onRegenerate: _confirmResetPlan,
                     onRegenerateDay:
                         savedPlanConfig == null ? null : _regenerateDay,
+                    onRegenerateMeal:
+                        savedPlanConfig == null ? null : _regenerateMeal,
                     onNewDiet: savedPlanConfig == null ? null : () {
                       setState(() {
                         _isGenerating = true;
