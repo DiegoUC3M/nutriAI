@@ -375,6 +375,49 @@ void main() {
     );
   });
 
+  testWidgets('Rice cakes and soy drink can be favorites and dislikes', (
+    tester,
+  ) async {
+    var favorites = <String>{};
+    var disliked = <String>{};
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => StepFavorites(
+            favorites: favorites,
+            allergies: const {'Gluten', 'Lactosa'},
+            allergyExceptions: const {},
+            onFavoritesChanged: (v) => setState(() => favorites = v),
+          ),
+        ),
+        language: 'en',
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'rice cakes');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rice cakes'));
+    await tester.pumpAndSettle();
+    expect(favorites, {'Tortitas de arroz'});
+
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => StepDisliked(
+            disliked: disliked,
+            allergies: const {},
+            allergyExceptions: const {},
+            onDislikedChanged: (v) => setState(() => disliked = v),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'soja');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bebida de soja'));
+    await tester.pumpAndSettle();
+    expect(disliked, {'Bebida de soja'});
+  });
+
   testWidgets('Spanish food search ignores accents and allows allergy exceptions', (
     tester,
   ) async {
@@ -1364,6 +1407,15 @@ void main() {
       }
       await tester.tap(find.text('Generar Dieta'));
       await tester.pumpAndSettle();
+      // Master's warning first: every macro category is empty.
+      expect(find.text('Categorías sin alimentos'), findsOneWidget);
+      for (final category in ['Proteínas', 'Carbohidratos', 'Grasas']) {
+        expect(find.text(category), findsOneWidget);
+      }
+      await tester.tap(find.text('Generar igualmente'));
+      await tester.pumpAndSettle();
+      // Then 1.0.7's check: no meal slot has a whole compatible dish.
+      expect(find.text('Categorías sin alimentos'), findsNothing);
       expect(find.text('Faltan platos compatibles'), findsOneWidget);
       expect(
         find.textContaining('Desayuno, Media mañana, Almuerzo, Merienda, Cena'),
@@ -1372,6 +1424,64 @@ void main() {
       await tester.tap(find.text('Volver'));
       await tester.pumpAndSettle();
       expect(find.text('Configura tu plan'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'an empty macro category warns first and Volver keeps the wizard open',
+    (tester) async {
+      _phoneSize(tester);
+      final fats = foodDatabase
+          .where((food) => food.category == FoodCategory.fat)
+          .map((food) => food.name)
+          .toSet();
+      SharedPreferences.setMockInitialValues({
+        'saved_diet': jsonEncode({
+          'schemaVersion': 2,
+          'config': _savedConfig(disliked: fats).toJson(),
+          'days': [
+            DietDay(
+              dayNumber: 1,
+              meals: [
+                Meal(
+                  name: 'Almuerzo',
+                  items: [
+                    MealItem.fromRecipe(recipeById['macarrones_bolonesa']!, 1),
+                  ],
+                ),
+              ],
+            ).toJson(),
+          ],
+        }),
+      });
+      List<DietDay>? captured;
+      await tester.pumpWidget(
+        _app(NutritionFlowScreen(onDietChanged: (diet) => captured = diet)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Preferencias'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Descartar plan'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      captured = null;
+      for (var step = 0; step < 5; step++) {
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Generar Dieta'));
+      await tester.pumpAndSettle();
+      expect(find.text('Categorías sin alimentos'), findsOneWidget);
+      expect(find.text('Grasas'), findsOneWidget);
+      expect(find.text('Proteínas'), findsNothing);
+      expect(find.text('Generar igualmente'), findsOneWidget);
+      await tester.tap(find.text('Volver'));
+      await tester.pumpAndSettle();
+      expect(find.text('Categorías sin alimentos'), findsNothing);
+      expect(find.text('Faltan platos compatibles'), findsNothing);
+      expect(find.text('Configura tu plan'), findsOneWidget);
+      expect(captured, isNull);
       expect(tester.takeException(), isNull);
     },
   );

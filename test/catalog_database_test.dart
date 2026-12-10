@@ -38,11 +38,11 @@ void main() {
     'fresh database seeds all foods, dishes, ingredients and allergens',
     () async {
       database = await open();
-      expect(await database!.getVersion(), 1);
+      expect(await database!.getVersion(), 2);
       expect(await database!.rawQuery('PRAGMA foreign_key_check'), isEmpty);
       final catalog = await readCatalog(database!);
-      expect(catalog.foods, hasLength(104));
-      expect(catalog.recipes, hasLength(42));
+      expect(catalog.foods, hasLength(106));
+      expect(catalog.recipes, hasLength(45));
       final bolognese = catalog.recipeById['macarrones_bolonesa']!;
       expect(bolognese.ingredients.map((i) => i.food.id), [
         'pasta',
@@ -77,8 +77,75 @@ void main() {
         (await readCatalog(database!)).recipeById['macarrones_bolonesa']!.name,
         'Receta editada en SQLite',
       );
-      expect(await database!.query('foods'), hasLength(104));
-      expect(await database!.query('recipes'), hasLength(42));
+      expect(await database!.query('foods'), hasLength(106));
+      expect(await database!.query('recipes'), hasLength(45));
+    },
+  );
+
+  test(
+    'a 1.0.7 database upgrades to v2: keeps its rows and adds master foods',
+    () async {
+      // The database exactly as 1.0.7 left it: only migration 1.
+      database = await open(migrations: catalogMigrations.take(1).toList());
+      expect(await database!.getVersion(), 1);
+      await database!.update(
+        'recipes',
+        {'name': 'Mi plato'},
+        where: 'id = ?',
+        whereArgs: ['macarrones_bolonesa'],
+      );
+      await database!.close();
+
+      var loaded = <String>[];
+      database = await open(
+        loadSql: (asset) {
+          loaded.add(asset);
+          return rootBundle.loadString(asset);
+        },
+      );
+      expect(loaded, ['assets/database/migrations/002_master_foods.sql']);
+      expect(await database!.getVersion(), 2);
+      expect(await database!.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      final catalog = await readCatalog(database!);
+      expect(catalog.recipeById['macarrones_bolonesa']!.name, 'Mi plato');
+      expect(catalog.foods, hasLength(106));
+      expect(catalog.recipes, hasLength(45));
+
+      final riceCakes = catalog.foodById['tortitas_de_arroz']!;
+      expect(riceCakes.name, 'Tortitas de arroz');
+      expect(riceCakes.category.name, 'carb');
+      expect(riceCakes.caloriesPer100g, 387);
+      expect(riceCakes.allergenTags, isEmpty);
+      final soy = catalog.foodById['bebida_de_soja']!;
+      expect(soy.category.name, 'dairy');
+      expect(soy.defaultUnit, 'ml');
+      expect(soy.allergenTags, {'Soja'});
+      expect(catalog.foodById['claras_de_huevo']!.defaultUnit, 'g');
+      for (final id in [
+        'tortitas_arroz_huevo_soja',
+        'tortitas_arroz_pavo',
+        'batido_soja_platano',
+      ]) {
+        final recipe = catalog.recipeById[id]!;
+        expect(recipe.nameEn, isNotEmpty);
+        expect(recipe.preparationEn, isNotEmpty);
+        expect(
+          recipe.ingredients.map((i) => i.food.id),
+          anyOf(contains('tortitas_de_arroz'), contains('bebida_de_soja')),
+        );
+      }
+
+      // Reopening the upgraded database runs nothing again.
+      await database!.close();
+      loaded = [];
+      database = await open(
+        loadSql: (asset) {
+          loaded.add(asset);
+          return rootBundle.loadString(asset);
+        },
+      );
+      expect(loaded, isEmpty);
+      expect(await database!.query('foods'), hasLength(106));
     },
   );
 
@@ -134,15 +201,15 @@ void main() {
       database = await open(
         migrations: [
           ...catalogMigrations,
-          const CatalogMigration(2, ['v2.sql']),
+          const CatalogMigration(3, ['v3.sql']),
         ],
-        loadSql: (asset) => asset == 'v2.sql'
+        loadSql: (asset) => asset == 'v3.sql'
             ? Future.value(
                 "INSERT INTO allergens (name) VALUES ('Nuevo alérgeno');",
               )
             : rootBundle.loadString(asset),
       );
-      expect(await database!.getVersion(), 2);
+      expect(await database!.getVersion(), 3);
       expect(
         (await readCatalog(database!)).recipeById['macarrones_bolonesa']!.name,
         'Mi plato',
@@ -155,7 +222,7 @@ void main() {
         ),
         hasLength(1),
       );
-      expect(await database!.query('recipes'), hasLength(42));
+      expect(await database!.query('recipes'), hasLength(45));
       await database!.close();
       database = null;
       await expectLater(open(), throwsStateError);
@@ -172,7 +239,7 @@ void main() {
         open(
           migrations: [
             ...catalogMigrations,
-            const CatalogMigration(2, ['broken.sql']),
+            const CatalogMigration(3, ['broken.sql']),
           ],
           loadSql: (asset) => asset == 'broken.sql'
               ? Future.value('''
@@ -185,7 +252,7 @@ void main() {
         throwsA(isA<DatabaseException>()),
       );
       database = await open();
-      expect(await database!.getVersion(), 1);
+      expect(await database!.getVersion(), 2);
       expect(
         (await readCatalog(database!)).recipeById['macarrones_bolonesa']!.name,
         'Macarrones a la boloñesa',
@@ -262,8 +329,9 @@ of preparation; keep both'); -- trailing comment
       );
       expect(identical(first, second), isTrue);
       await Future.wait([first, second]);
-      expect(assetsRead, 3);
-      expect(repository.catalog.recipes, hasLength(42));
+      // Schema, two seeds and migration 002, read once for both callers.
+      expect(assetsRead, 4);
+      expect(repository.catalog.recipes, hasLength(45));
     },
   );
 }

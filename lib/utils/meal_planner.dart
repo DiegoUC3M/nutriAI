@@ -231,17 +231,12 @@ class MealPlanner {
 
     _Portion? best;
     var bestError = double.infinity;
-    for (var attempt = 0; attempt < 8; attempt++) {
-      final recipe = _pick(
-        pool,
-        slot,
-        config,
-        history[slot.type]!,
-        uses,
-        today,
-        rng,
+    void consider(Recipe recipe) {
+      final portion = _Portion(
+        recipe,
+        _initialServings(recipe, slot, config),
+        slot.calorieFraction,
       );
-      final portion = _Portion(recipe, _initialServings(recipe, slot, config));
       _fitServings([portion], config, fixed: fixed);
       final error = _nutritionError([portion], config, fixed: fixed);
       if (error < bestError) {
@@ -249,12 +244,27 @@ class MealPlanner {
         bestError = error;
       }
     }
+
+    for (var attempt = 0; attempt < 8; attempt++) {
+      consider(
+        _pick(pool, slot, config, history[slot.type]!, uses, today, rng),
+      );
+    }
+    if (bestError > _closeEnough) {
+      _candidates(
+        pool,
+        config,
+        history[slot.type]!,
+        uses,
+        today,
+      ).forEach(consider);
+    }
     return DietDay(
       dayNumber: day.dayNumber,
       meals: List<Meal>.of(day.meals)
         ..[mealIndex] = Meal(
           name: current.name,
-          items: [MealItem.fromRecipe(best!.recipe, best.servings)],
+          items: [MealItem.fromRecipe(best!.recipe, best!.servings)],
         ),
     );
   }
@@ -345,7 +355,11 @@ class MealPlanner {
           rng,
         );
         portions.add(
-          _Portion(recipe, _initialServings(recipe, slot, plan.config)),
+          _Portion(
+            recipe,
+            _initialServings(recipe, slot, plan.config),
+            slot.calorieFraction,
+          ),
         );
       }
       _fitServings(portions, plan.config);
@@ -355,7 +369,8 @@ class MealPlanner {
         bestError = error;
       }
     }
-    return best!;
+    _improveDay(best!, plan, history, uses, bestError);
+    return best;
   }
 
   static DietDay _toDay(
@@ -382,31 +397,7 @@ class MealPlanner {
     Set<String> today,
     Random rng,
   ) {
-    var candidates = pool.where((r) => !today.contains(r.id)).toList();
-    if (candidates.isEmpty) candidates = pool;
-    if (config.varietyLevel == 'high') {
-      final leastUsed = candidates.map((r) => uses[r.id] ?? 0).reduce(min);
-      candidates = candidates
-          .where((r) => (uses[r.id] ?? 0) == leastUsed)
-          .toList();
-    } else if (config.varietyLevel == 'low') {
-      final rotation = pool
-          .where((r) => recent.contains(r.id) || today.contains(r.id))
-          .map((r) => r.id)
-          .toSet();
-      if (rotation.length >= 3) {
-        final reused = candidates
-            .where((r) => rotation.contains(r.id))
-            .toList();
-        if (reused.isNotEmpty) candidates = reused;
-      }
-    } else {
-      final fresh = candidates
-          .where((r) => !recent.take(2).contains(r.id))
-          .toList();
-      if (fresh.isNotEmpty) candidates = fresh;
-    }
-
+    final candidates = _candidates(pool, config, recent, uses, today);
     final weights = candidates.map((r) {
       final servings =
           (config.targetCalories * slot.calorieFraction / r.calories).clamp(
@@ -439,61 +430,192 @@ class MealPlanner {
     return candidates.last;
   }
 
-  /// Small bounded changes to whole recipes preserve their proportions.
-  /// [fixed] holds meals of the day that are not being resized.
+  /// Recipes the variety level allows for a slot, given the recipes already
+  /// in the day ([today]) and the recent ones of the same meal type.
+  static List<Recipe> _candidates(
+    List<Recipe> pool,
+    MealPlanConfig config,
+    List<String> recent,
+    Map<String, int> uses,
+    Set<String> today,
+  ) {
+    var candidates = pool.where((r) => !today.contains(r.id)).toList();
+    if (candidates.isEmpty) candidates = pool;
+    if (config.varietyLevel == 'high') {
+      final leastUsed = candidates.map((r) => uses[r.id] ?? 0).reduce(min);
+      candidates = candidates
+          .where((r) => (uses[r.id] ?? 0) == leastUsed)
+          .toList();
+    } else if (config.varietyLevel == 'low') {
+      final rotation = pool
+          .where((r) => recent.contains(r.id) || today.contains(r.id))
+          .map((r) => r.id)
+          .toSet();
+      if (rotation.length >= 3) {
+        final reused = candidates
+            .where((r) => rotation.contains(r.id))
+            .toList();
+        if (reused.isNotEmpty) candidates = reused;
+      }
+    } else {
+      final fresh = candidates
+          .where((r) => !recent.take(2).contains(r.id))
+          .toList();
+      if (fresh.isNotEmpty) candidates = fresh;
+    }
+    return candidates;
+  }
+
+  /// Scale whole recipes (their proportions never change) so that the day
+  /// lands as close as possible to the targets: projected coordinate descent
+  /// on the same weighted error as [_nutritionError], which is quadratic in
+  /// each serving. [fixed] holds meals of the day that are not resized.
   static void _fitServings(
     List<_Portion> portions,
     MealPlanConfig config, {
     _Totals fixed = _Totals.zero,
   }) {
-    for (final step in [0.1, 0.025]) {
-      for (var pass = 0; pass < 4; pass++) {
-        for (final portion in portions) {
-          final original = portion.servings;
-          var chosen = original;
-          var best = _nutritionError(portions, config, fixed: fixed);
-          for (final delta in [-step, step]) {
-            portion.servings = (original + delta).clamp(
-              portion.recipe.minServings,
-              portion.recipe.maxServings,
-            );
-            final error = _nutritionError(portions, config, fixed: fixed);
-            if (error < best) {
-              best = error;
-              chosen = portion.servings;
-            }
-          }
-          portion.servings = chosen;
-        }
+    final targets = [
+      config.targetProtein,
+      config.targetCarbs,
+      config.targetFat,
+      config.targetCalories.toDouble(),
+    ];
+    const weights = [1.0, 1.0, 1.0, 2.0];
+    final factors = [
+      for (var k = 0; k < 4; k++) weights[k] / pow(max(targets[k], 1), 2),
+    ];
+    final shareFactor = _shareWeight / pow(max(targets[3], 1), 2);
+    final per = [
+      for (final p in portions)
+        [p.recipe.protein, p.recipe.carbs, p.recipe.fat, p.recipe.calories],
+    ];
+    final totals = fixed.values;
+    for (var i = 0; i < portions.length; i++) {
+      for (var k = 0; k < 4; k++) {
+        totals[k] += per[i][k] * portions[i].servings;
       }
     }
+    for (var sweep = 0; sweep < 40; sweep++) {
+      var moved = 0.0;
+      for (var i = 0; i < portions.length; i++) {
+        final portion = portions[i];
+        var slope = 0.0;
+        var curvature = 0.0;
+        for (var k = 0; k < 4; k++) {
+          slope += factors[k] * (totals[k] - targets[k]) * per[i][k];
+          curvature += factors[k] * per[i][k] * per[i][k];
+        }
+        // Keep the meal near its slot's share of the day (a snack stays a
+        // snack), as a softer goal than the daily totals.
+        final kcal = per[i][3];
+        slope +=
+            shareFactor *
+            (kcal * portion.servings - portion.share * targets[3]) *
+            kcal;
+        curvature += shareFactor * kcal * kcal;
+        if (curvature <= 0) continue;
+        final next = (portion.servings - slope / curvature)
+            .clamp(portion.recipe.minServings, portion.recipe.maxServings)
+            .toDouble();
+        final delta = next - portion.servings;
+        if (delta == 0) continue;
+        for (var k = 0; k < 4; k++) {
+          totals[k] += per[i][k] * delta;
+        }
+        portion.servings = next;
+        moved = max(moved, delta.abs());
+      }
+      if (moved < 1e-4) break;
+    }
   }
+
+  /// Error below which a day is accepted as drawn: roughly calories within
+  /// 2 % and each macro within 3 %. Above it, [_improveDay] swaps dishes.
+  static const _closeEnough = 0.003;
+
+  /// Best-improvement local search: replace one dish at a time by another
+  /// recipe that the variety level allows for that slot, refit the day, and
+  /// keep the change that lowers the error most. Used when the random draws
+  /// miss the targets, so typical plans keep their variety.
+  static double _improveDay(
+    List<_Portion> portions,
+    _PlanContext plan,
+    Map<MealType, List<String>> history,
+    Map<String, int> uses,
+    double error,
+  ) {
+    for (var round = 0; round < 4 && error > _closeEnough; round++) {
+      List<_Portion>? bestTrial;
+      for (var i = 0; i < portions.length; i++) {
+        final slot = plan.slots[i];
+        final others = {
+          for (var j = 0; j < portions.length; j++)
+            if (j != i) portions[j].recipe.id,
+        };
+        for (final recipe in _candidates(
+          plan.byType[slot.type]!,
+          plan.config,
+          history[slot.type]!,
+          uses,
+          others,
+        )) {
+          if (recipe.id == portions[i].recipe.id) continue;
+          final trial = [
+            for (var j = 0; j < portions.length; j++)
+              j == i
+                  ? _Portion(
+                      recipe,
+                      _initialServings(recipe, slot, plan.config),
+                      slot.calorieFraction,
+                    )
+                  : _Portion(
+                      portions[j].recipe,
+                      portions[j].servings,
+                      portions[j].share,
+                    ),
+          ];
+          _fitServings(trial, plan.config);
+          final trialError = _nutritionError(trial, plan.config);
+          if (trialError < error - 1e-9) {
+            error = trialError;
+            bestTrial = trial;
+          }
+        }
+      }
+      if (bestTrial == null) break;
+      portions.setAll(0, bestTrial);
+    }
+    return error;
+  }
+
+  /// Weight of each meal's distance to its calorie share, relative to the
+  /// daily totals (weight 1 per macro, 2 for calories).
+  static const _shareWeight = 0.25;
 
   static double _nutritionError(
     List<_Portion> portions,
     MealPlanConfig c, {
     _Totals fixed = _Totals.zero,
-  }) =>
-      _relativeError(
-        portions.fold(fixed.protein, (s, p) => s + p.recipe.protein * p.servings),
-        c.targetProtein,
-      ) +
-      _relativeError(
-        portions.fold(fixed.carbs, (s, p) => s + p.recipe.carbs * p.servings),
-        c.targetCarbs,
-      ) +
-      _relativeError(
-        portions.fold(fixed.fat, (s, p) => s + p.recipe.fat * p.servings),
-        c.targetFat,
-      ) +
-      2 *
-          _relativeError(
+  }) {
+    final t = _Totals.ofPortions(portions, fixed);
+    final calories = c.targetCalories.toDouble();
+    return _relativeError(t.protein, c.targetProtein) +
+        _relativeError(t.carbs, c.targetCarbs) +
+        _relativeError(t.fat, c.targetFat) +
+        2 * _relativeError(t.calories, calories) +
+        _shareWeight *
             portions.fold(
-              fixed.calories,
-              (s, p) => s + p.recipe.calories * p.servings,
-            ),
-            c.targetCalories.toDouble(),
-          );
+              0.0,
+              (s, p) =>
+                  s +
+                  pow(
+                    (p.recipe.calories * p.servings - p.share * calories) /
+                        max(calories, 1),
+                    2,
+                  ),
+            );
+  }
 
   static double _relativeError(double actual, double target) =>
       pow((actual - target) / max(target, 1), 2).toDouble();
@@ -502,7 +624,11 @@ class MealPlanner {
 class _Portion {
   final Recipe recipe;
   double servings;
-  _Portion(this.recipe, this.servings);
+
+  /// Share of the daily calories that the meal slot aims for.
+  final double share;
+
+  _Portion(this.recipe, this.servings, this.share);
 }
 
 /// Validated config plus the compatible recipes for each meal type.
@@ -539,6 +665,18 @@ class _Totals {
   const _Totals(this.protein, this.carbs, this.fat, this.calories);
 
   static const zero = _Totals(0, 0, 0, 0);
+
+  factory _Totals.ofPortions(
+    List<_Portion> portions, [
+    _Totals fixed = _Totals.zero,
+  ]) => _Totals(
+    portions.fold(fixed.protein, (s, p) => s + p.recipe.protein * p.servings),
+    portions.fold(fixed.carbs, (s, p) => s + p.recipe.carbs * p.servings),
+    portions.fold(fixed.fat, (s, p) => s + p.recipe.fat * p.servings),
+    portions.fold(fixed.calories, (s, p) => s + p.recipe.calories * p.servings),
+  );
+
+  List<double> get values => [protein, carbs, fat, calories];
 
   factory _Totals.ofMeals(List<Meal> meals) => _Totals(
     meals.fold(0, (s, m) => s + m.totalProtein),

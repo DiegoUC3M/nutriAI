@@ -517,4 +517,251 @@ void main() {
       isNull,
     );
   });
+
+  // ─── Daily fitting precision (master #6, #13), on whole recipes ─────
+
+  MealPlanConfig day(double p, double c, double f, {int meals = 3}) =>
+      MealPlanConfig(
+        targetProtein: p,
+        targetCarbs: c,
+        targetFat: f,
+        days: 1,
+        mealsPerDay: meals,
+        varietyLevel: 'medium',
+        favorites: const {},
+        allergies: const {},
+        disliked: const {},
+      );
+
+  test('Daily fitting keeps a 1230 kcal plan within 3 percent', () {
+    final input = day(90, 141, 34);
+    expect(input.targetCalories, 1230);
+    for (final meals in [3, 4, 5, 6]) {
+      for (final seed in [0, 1, 2, 3, 4]) {
+        final plan = MealPlanner.generate(
+          day(90, 141, 34, meals: meals),
+          random: Random(seed),
+        ).single;
+        expect(
+          plan.totalCalories,
+          closeTo(1230, 1230 * 0.03),
+          reason: '$meals meals, seed $seed',
+        );
+      }
+    }
+  });
+
+  test('Daily fitting lands every macro near its target, none short', () {
+    for (final meals in [3, 4]) {
+      for (final seed in [0, 1, 2, 3, 4]) {
+        final plan = MealPlanner.generate(
+          day(90, 141, 34, meals: meals),
+          random: Random(seed),
+        ).single;
+        final reason = '$meals meals, seed $seed';
+        expect(plan.totalProtein, closeTo(90, 5), reason: reason);
+        expect(plan.totalCarbs, closeTo(141, 5), reason: reason);
+        expect(plan.totalFat, closeTo(34, 3), reason: reason);
+      }
+    }
+    final week = MealPlanner.generate(
+      config(days: 7, meals: 5).copyWithTargets(126, 332, 79),
+      random: Random(1),
+    );
+    for (final d in week) {
+      expect(d.totalCalories, closeTo(2543, 2543 * 0.03));
+      expect(d.totalProtein, closeTo(126, 5));
+      expect(d.totalCarbs, closeTo(332, 10));
+      expect(d.totalFat, closeTo(79, 3));
+    }
+  });
+
+  test('Equal 1500 kcal targets produce different macro distributions', () {
+    final moderate = day(75, 210, 40);
+    final high = day(125, 160, 40);
+    expect(moderate.targetCalories, 1500);
+    expect(high.targetCalories, 1500);
+    for (final seed in [0, 1, 2]) {
+      final moderateDay = MealPlanner.generate(
+        moderate,
+        random: Random(seed),
+      ).single;
+      final highDay = MealPlanner.generate(high, random: Random(seed)).single;
+      for (final (d, target) in [(moderateDay, moderate), (highDay, high)]) {
+        expect(d.totalProtein, closeTo(target.targetProtein, 5));
+        expect(d.totalCarbs, closeTo(target.targetCarbs, 8));
+        expect(d.totalFat, closeTo(target.targetFat, 3));
+      }
+      expect(highDay.totalProtein - moderateDay.totalProtein, greaterThan(40));
+      expect(moderateDay.totalCarbs - highDay.totalCarbs, greaterThan(40));
+    }
+  });
+
+  test('Daily fitting keeps the snack near its calorie share', () {
+    for (final seed in [0, 1, 2, 3, 4]) {
+      final plan = MealPlanner.generate(
+        day(90, 141, 34, meals: 4),
+        random: Random(seed),
+      ).single;
+      final snack = plan.meals.singleWhere((m) => m.name == 'Merienda');
+      // The slot aims for 10 % of the day.
+      expect(
+        snack.totalCalories / 1230,
+        inInclusiveRange(0.05, 0.18),
+        reason: 'seed $seed',
+      );
+      final mains = plan.meals.where((m) => m.name != 'Merienda');
+      for (final meal in mains) {
+        expect(meal.totalCalories, greaterThan(snack.totalCalories));
+      }
+    }
+  });
+
+  test(
+    'Targets beyond the catalog get the closest possible whole-dish day',
+    () {
+      // 49 % of calories from protein: no recipe goes above 35 %, so whole
+      // dishes cannot reach it. The plan must still be as close as the best
+      // breakfast + two mains that an exhaustive search finds.
+      final input = day(150, 90, 30);
+      final targets = [150.0, 90.0, 30.0, 1230.0];
+      final breakfasts = recipeDatabase
+          .where((r) => r.mealTypes.contains(MealType.breakfast))
+          .toList();
+      final mains = recipeDatabase
+          .where((r) => r.mealTypes.contains(MealType.main))
+          .toList();
+      var bestKcalError = double.infinity;
+      var bestProteinError = double.infinity;
+      var bestError = double.infinity;
+      for (final b in breakfasts) {
+        for (var i = 0; i < mains.length; i++) {
+          for (var j = i + 1; j < mains.length; j++) {
+            final totals = _bestFit([b, mains[i], mains[j]], targets);
+            final error = _weightedError(totals, targets);
+            if (error < bestError) {
+              bestError = error;
+              bestKcalError = (totals[3] - 1230).abs() / 1230;
+              bestProteinError = (totals[0] - 150).abs();
+            }
+          }
+        }
+      }
+      for (final seed in [0, 1, 2]) {
+        final plan = MealPlanner.generate(input, random: Random(seed)).single;
+        expect(
+          (plan.totalCalories - 1230).abs() / 1230,
+          lessThanOrEqualTo(bestKcalError + 0.02),
+          reason: 'seed $seed',
+        );
+        expect(
+          (plan.totalProtein - 150).abs(),
+          lessThanOrEqualTo(bestProteinError + 5),
+          reason: 'seed $seed',
+        );
+      }
+    },
+  );
+
+  // ─── Master's rice cakes and soy drink (catalog v2) ───────────────
+
+  test('rice cakes and soy drink are offered and used in plans', () {
+    expect(
+      recipeFoodNames,
+      containsAll(['Tortitas de arroz', 'Bebida de soja']),
+    );
+    final glutenLactoseFree = config(
+      days: 7,
+      variety: 'high',
+      allergies: {'Gluten', 'Lactosa'},
+    );
+    final compatible = MealPlanner.compatibleRecipes(
+      glutenLactoseFree,
+    ).map((r) => r.id);
+    expect(
+      compatible,
+      containsAll([
+        'tortitas_arroz_huevo_soja',
+        'tortitas_arroz_pavo',
+        'batido_soja_platano',
+      ]),
+    );
+    final used = dishes(
+      MealPlanner.generate(glutenLactoseFree, random: Random(3)),
+    ).expand((i) => i.ingredients).map((i) => i.foodId).toSet();
+    expect(used, containsAll(['tortitas_de_arroz', 'bebida_de_soja']));
+
+    final soyFree = MealPlanner.compatibleRecipes(config(allergies: {'Soja'}));
+    expect(
+      soyFree.expand((r) => r.ingredients).map((i) => i.food.id),
+      isNot(contains('bebida_de_soja')),
+    );
+    final disliked = MealPlanner.compatibleRecipes(
+      config(disliked: {'Tortitas de arroz'}),
+    );
+    expect(
+      disliked.expand((r) => r.ingredients).map((i) => i.food.id),
+      isNot(contains('tortitas_de_arroz')),
+    );
+  });
+}
+extension on MealPlanConfig {
+  MealPlanConfig copyWithTargets(double p, double c, double f) =>
+      MealPlanConfig(
+        targetProtein: p,
+        targetCarbs: c,
+        targetFat: f,
+        days: days,
+        mealsPerDay: mealsPerDay,
+        varietyLevel: varietyLevel,
+        favorites: favorites,
+        allergies: allergies,
+        allergyExceptions: allergyExceptions,
+        disliked: disliked,
+      );
+}
+
+List<double> _totals(List<Recipe> recipes, List<double> servings) {
+  final totals = List.filled(4, 0.0);
+  for (var i = 0; i < recipes.length; i++) {
+    final r = recipes[i];
+    totals[0] += r.protein * servings[i];
+    totals[1] += r.carbs * servings[i];
+    totals[2] += r.fat * servings[i];
+    totals[3] += r.calories * servings[i];
+  }
+  return totals;
+}
+
+double _weightedError(List<double> totals, List<double> targets) {
+  const weights = [1.0, 1.0, 1.0, 2.0];
+  var error = 0.0;
+  for (var k = 0; k < 4; k++) {
+    error += weights[k] * pow((totals[k] - targets[k]) / targets[k], 2);
+  }
+  return error;
+}
+
+/// Independent reference: bounded coordinate descent on the servings.
+List<double> _bestFit(List<Recipe> recipes, List<double> targets) {
+  const weights = [1.0, 1.0, 1.0, 2.0];
+  final servings = [for (final r in recipes) r.minServings];
+  for (var sweep = 0; sweep < 60; sweep++) {
+    for (var i = 0; i < recipes.length; i++) {
+      final totals = _totals(recipes, servings);
+      final r = recipes[i];
+      final per = [r.protein, r.carbs, r.fat, r.calories];
+      var slope = 0.0;
+      var curvature = 0.0;
+      for (var k = 0; k < 4; k++) {
+        final norm = targets[k] * targets[k];
+        slope += weights[k] * (totals[k] - targets[k]) * per[k] / norm;
+        curvature += weights[k] * per[k] * per[k] / norm;
+      }
+      servings[i] = (servings[i] - slope / curvature)
+          .clamp(r.minServings, r.maxServings)
+          .toDouble();
+    }
+  }
+  return _totals(recipes, servings);
 }

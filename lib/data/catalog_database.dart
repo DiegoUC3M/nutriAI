@@ -13,11 +13,14 @@ class CatalogMigration {
 /// Append migrations for released catalog/schema changes. Never overwrite a
 /// previously shipped migration or reseed an existing database on every launch.
 const catalogMigrations = [
+  // 1.0.7: schema and initial catalog.
   CatalogMigration(1, [
     'assets/database/migrations/001_schema.sql',
     'assets/database/seed/foods.sql',
     'assets/database/seed/recipes.sql',
   ]),
+  // 1.0.8: master's rice cakes and soy drink, and dishes that use them.
+  CatalogMigration(2, ['assets/database/migrations/002_master_foods.sql']),
 ];
 
 Future<Database> openCatalogDatabase({

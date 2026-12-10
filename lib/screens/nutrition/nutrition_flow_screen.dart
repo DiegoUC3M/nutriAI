@@ -373,7 +373,15 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
         disliked: Set.of(_dislikedFoods),
       );
 
-  void _checkPoolAndGenerate() {
+  /// Master's warning comes first (a macro category has no food left, the
+  /// user may still go on); then 1.0.7's check that every meal slot has a
+  /// whole compatible dish.
+  Future<void> _checkPoolAndGenerate() async {
+    if (!await _confirmEmptyCategories() || !mounted) return;
+    _checkMealSlotsAndGenerate();
+  }
+
+  void _checkMealSlotsAndGenerate() {
     // Recipes are never split to fit restrictions: every meal slot needs at
     // least one whole compatible dish.
     final missing = MealPlanner.missingMealSlots(_planConfig());
@@ -400,6 +408,124 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
         ],
       ),
     );
+  }
+
+  /// Master's warning: allergies and dislikes left a macro category with
+  /// no food. The plan can still be generated, maybe unbalanced. Returns
+  /// whether to go on.
+  Future<bool> _confirmEmptyCategories() async {
+    final missing = emptyMacroCategories(
+      _allergies,
+      _allergyExceptions,
+      _dislikedFoods,
+    ).map((category) => category.name).toList();
+
+    if (missing.isEmpty) return true;
+
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final l10n = AppLocalizations.of(ctx)!;
+        final localizedMissing = missing.map((key) {
+          switch (key) {
+            case 'protein':
+              return l10n.categoryProteins;
+            case 'carb':
+              return l10n.categoryCarbs;
+            case 'fat':
+              return l10n.categoryFats;
+            default:
+              return key;
+          }
+        }).toList();
+        return AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: Row(
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: AppColors.warning,
+                size: 24,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l10n.categoriesWithoutFood,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.categoriesWithoutFoodDesc,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ...localizedMissing.map(
+                (cat) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.block, color: AppColors.error, size: 16),
+                      const SizedBox(width: 8),
+                      Text(
+                        cat,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.error,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l10n.categoriesWithoutFoodQuestion,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(
+                l10n.goBack,
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                l10n.generateAnyway,
+                style: const TextStyle(color: AppColors.warning),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    return proceed == true;
   }
 
   Future<void> _regenerateDay(int dayIndex) async {

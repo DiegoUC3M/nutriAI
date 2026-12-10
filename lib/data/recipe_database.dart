@@ -11,6 +11,33 @@ Set<String> get recipeFoodNames => Set.unmodifiable(
   recipeDatabase.expand((r) => r.ingredients).map((i) => i.food.name),
 );
 
+/// Macro categories (proteins, carbs, fats) that the user's allergies and
+/// dislikes leave without any recipe food. Plans only use recipe foods, so a
+/// food outside every recipe does not count. The flow warns before it goes
+/// on, as master did for the free-form catalog.
+List<FoodCategory> emptyMacroCategories(
+  Set<String> allergies,
+  Set<String> exceptions,
+  Set<String> disliked,
+) {
+  final names = recipeFoodNames;
+  final pool = foodDatabase.where(
+    (food) =>
+        names.contains(food.name) &&
+        !disliked.contains(food.name) &&
+        (exceptions.contains(food.name) ||
+            food.allergenTags.intersection(allergies).isEmpty),
+  );
+  return [
+    for (final category in [
+      FoodCategory.protein,
+      FoodCategory.carb,
+      FoodCategory.fat,
+    ])
+      if (!pool.any((food) => food.category == category)) category,
+  ];
+}
+
 List<FoodGroup> recipeFoodGroups(
   Set<String> allergies,
   Set<String> exceptions,
