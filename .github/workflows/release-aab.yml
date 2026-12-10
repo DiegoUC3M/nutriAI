@@ -164,6 +164,29 @@ jobs:
             echo "- Certificate SHA-256: \`$sha256\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # 1.0.7 (versionCode 7) shipped the recipe catalog in SQLite. A bundle
+      # without it would leave the users of that release without recipes.
+      - name: Check the recipe catalog and sqflite are in the AAB
+        run: |
+          aab=build/app/outputs/bundle/release/app-release.aab
+          for f in migrations/001_schema.sql seed/foods.sql seed/recipes.sql; do
+            if ! unzip -p "$aab" "base/assets/flutter_assets/assets/database/$f" \
+                | cmp -s - "assets/database/$f"; then
+              echo "::error::The AAB does not contain assets/database/$f as committed."
+              exit 1
+            fi
+          done
+          if ! unzip -p "$aab" 'base/dex/*.dex' | grep -aq 'com.tekartik.sqflite'; then
+            echo "::error::The AAB does not contain the sqflite Android plugin."
+            exit 1
+          fi
+          build="$(sed -n 's/^version: .*+//p' pubspec.yaml)"
+          if [ "${build:-0}" -le 7 ]; then
+            echo "::error::versionCode $build must be above 7, the 1.0.7 release on Google Play."
+            exit 1
+          fi
+          echo "- Recipe catalog (SQL) and sqflite: included, versionCode $build" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload AAB
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
