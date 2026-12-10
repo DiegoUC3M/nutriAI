@@ -492,6 +492,12 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo copiar la lista de la compra';
 
   @override
+  String get copyRemainingShoppingItems => 'Copiar lo que falta';
+
+  @override
+  String get remainingShoppingItemsCopied => 'Se ha copiado lo que falta';
+
+  @override
   String get showOnlyPendingShoppingItems => 'Mostrar solo lo que falta';
 
   @override

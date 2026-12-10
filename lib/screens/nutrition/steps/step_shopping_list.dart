@@ -164,13 +164,21 @@ class _StepShoppingListState extends State<StepShoppingList> {
     _saveCheckedItems();
   }
 
-  Future<void> _copyShoppingList() async {
+  Future<void> _copyShoppingList() => _copyShoppingItems(onlyRemaining: false);
+
+  Future<void> _copyRemainingItems() => _copyShoppingItems(onlyRemaining: true);
+
+  Future<void> _copyShoppingItems({required bool onlyRemaining}) async {
     final l10n = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context);
     final text = StringBuffer(l10n.shoppingListTitle);
     for (final category in _shoppingList!.entries) {
+      final items = onlyRemaining
+          ? category.value.where((item) => !_checkedItems.contains(item.id))
+          : category.value;
+      if (items.isEmpty) continue;
       text.write('\n\n${tr(category.key, locale)}');
-      for (final entry in category.value) {
+      for (final entry in items) {
         text.write(
           '\n• ${tr(entry.name, locale)} — '
           '${formatShoppingQuantity(entry, locale)}',
@@ -178,7 +186,9 @@ class _StepShoppingListState extends State<StepShoppingList> {
       }
     }
 
-    var message = l10n.shoppingListCopied;
+    var message = onlyRemaining
+        ? l10n.remainingShoppingItemsCopied
+        : l10n.shoppingListCopied;
     try {
       await Clipboard.setData(ClipboardData(text: text.toString()));
     } on PlatformException {
@@ -279,6 +289,14 @@ class _StepShoppingListState extends State<StepShoppingList> {
             icon: const Icon(Icons.copy_outlined, size: 18),
             label: Text(l10n.copyShoppingList),
           ),
+          if (checkedCount > 0 && checkedCount < _totalItems) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _copyRemainingItems,
+              icon: const Icon(Icons.copy_outlined, size: 18),
+              label: Text(l10n.copyRemainingShoppingItems),
+            ),
+          ],
           const SizedBox(height: 14),
         ],
 
