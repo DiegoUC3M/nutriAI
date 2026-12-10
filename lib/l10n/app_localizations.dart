@@ -767,6 +767,18 @@ abstract class AppLocalizations {
   /// **'Target: {value}'**
   String dailyMacroTarget(int value);
 
+  /// No description provided for @planOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan overview'**
+  String get planOverview;
+
+  /// No description provided for @planDailyAverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily average'**
+  String get planDailyAverage;
+
   /// No description provided for @copyDayPlan.
   ///
   /// In en, this message translates to:

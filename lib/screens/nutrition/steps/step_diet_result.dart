@@ -79,6 +79,40 @@ class _StepDietResultState extends State<StepDietResult> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  void _showPlanOverview(List<DietDay> days, MealPlanConfig? config) {
+    final l10n = AppLocalizations.of(context)!;
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        final heading = Theme.of(context).textTheme.titleSmall;
+        return AlertDialog(
+          title: Text(l10n.planOverview),
+          scrollable: true,
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.planDailyAverage, style: heading),
+              const SizedBox(height: 8),
+              _MacroSummary(days: days, config: config),
+              for (var index = 0; index < days.length; index++) ...[
+                const Divider(height: 24),
+                Text(l10n.dayN(index + 1), style: heading),
+                const SizedBox(height: 8),
+                _MacroSummary(days: [days[index]]),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -165,42 +199,7 @@ class _StepDietResultState extends State<StepDietResult> {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.surfaceLight),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final badge in [
-                _MacroBadge(
-                  label: l10n.caloriesLabel,
-                  value: currentDay.totalCalories,
-                  target: config?.targetCalories,
-                  unit: 'kcal',
-                  color: AppColors.primary,
-                ),
-                _MacroBadge(
-                  label: l10n.proteinLabel,
-                  value: currentDay.totalProtein.round(),
-                  target: config?.targetProtein.round(),
-                  unit: 'g',
-                  color: AppColors.secondary,
-                ),
-                _MacroBadge(
-                  label: l10n.carbsLabel,
-                  value: currentDay.totalCarbs.round(),
-                  target: config?.targetCarbs.round(),
-                  unit: 'g',
-                  color: AppColors.primaryLight,
-                ),
-                _MacroBadge(
-                  label: l10n.fatLabel,
-                  value: currentDay.totalFat.round(),
-                  target: config?.targetFat.round(),
-                  unit: 'g',
-                  color: AppColors.warning,
-                ),
-              ])
-                Expanded(child: badge),
-            ],
-          ),
+          child: _MacroSummary(days: [currentDay], config: config),
         ),
 
         // Meals
@@ -216,6 +215,12 @@ class _StepDietResultState extends State<StepDietResult> {
                     alignment: WrapAlignment.end,
                     spacing: 8,
                     children: [
+                      if (days.length > 1)
+                        TextButton.icon(
+                          onPressed: () => _showPlanOverview(days, config),
+                          icon: const Icon(Icons.bar_chart, size: 18),
+                          label: Text(l10n.planOverview),
+                        ),
                       if (widget.onRegenerateDay != null)
                         TextButton.icon(
                           onPressed: () =>
@@ -448,6 +453,59 @@ String _formatGrams(double grams) =>
     grams.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
 
 // ─── Reusable widgets ───────────────────────────────────────────
+
+class _MacroSummary extends StatelessWidget {
+  final List<DietDay> days;
+  final MealPlanConfig? config;
+
+  const _MacroSummary({required this.days, this.config});
+
+  int _average(num Function(DietDay) total) {
+    return (days.fold<num>(0, (sum, day) => sum + total(day)) / days.length)
+        .round();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final badge in [
+          _MacroBadge(
+            label: l10n.caloriesLabel,
+            value: _average((day) => day.totalCalories),
+            target: config?.targetCalories,
+            unit: 'kcal',
+            color: AppColors.primary,
+          ),
+          _MacroBadge(
+            label: l10n.proteinLabel,
+            value: _average((day) => day.totalProtein),
+            target: config?.targetProtein.round(),
+            unit: 'g',
+            color: AppColors.secondary,
+          ),
+          _MacroBadge(
+            label: l10n.carbsLabel,
+            value: _average((day) => day.totalCarbs),
+            target: config?.targetCarbs.round(),
+            unit: 'g',
+            color: AppColors.primaryLight,
+          ),
+          _MacroBadge(
+            label: l10n.fatLabel,
+            value: _average((day) => day.totalFat),
+            target: config?.targetFat.round(),
+            unit: 'g',
+            color: AppColors.warning,
+          ),
+        ])
+          Expanded(child: badge),
+      ],
+    );
+  }
+}
 
 class _MacroBadge extends StatelessWidget {
   final String label;
