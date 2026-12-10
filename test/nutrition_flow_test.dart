@@ -27,6 +27,103 @@ void main() {
   useTestCatalog();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  group('Plan nutrition overview', () {
+    const days = [
+      DietDay(
+        dayNumber: 1,
+        meals: [
+          Meal(
+            name: 'Desayuno',
+            items: [MealItem('Avena', 135.2, 84.51, 31.2, 1410)],
+          ),
+        ],
+      ),
+      DietDay(
+        dayNumber: 2,
+        meals: [
+          Meal(
+            name: 'Desayuno',
+            items: [MealItem('Huevos', 164.2, 89.51, 46.3, 1591)],
+          ),
+        ],
+      ),
+    ];
+
+    for (final (language, overview, average, day2) in [
+      ('en', 'Plan overview', 'Daily average', 'Day 2'),
+      ('es', 'Resumen del plan', 'Promedio diario', 'Día 2'),
+    ]) {
+      testWidgets('shows plan averages and daily totals ($language)', (
+        tester,
+      ) async {
+        _phoneSize(tester, width: 360);
+        await tester.pumpWidget(
+          _app(
+            StepDietResult(
+              dietDays: days,
+              planConfig: language == 'en' ? _savedConfig() : null,
+              isGenerating: false,
+              onRegenerate: () {},
+              onNewDiet: null,
+              onRegenerateDay: (_) {},
+              onGoToShoppingList: () {},
+            ),
+            language: language,
+          ),
+        );
+        await tester.tap(find.text(day2));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(overview));
+        await tester.pumpAndSettle();
+
+        final dialog = find.byType(AlertDialog);
+        Finder dialogText(String value) =>
+            find.descendant(of: dialog, matching: find.text(value));
+        for (final label in [
+          overview,
+          average,
+          language == 'en' ? 'Day 1' : 'Día 1',
+          day2,
+          '1501',
+          '87',
+          '150',
+          '39',
+          '1410',
+          '85',
+          '135',
+          '31',
+          '1591',
+          '90',
+          '164',
+          '46',
+        ]) {
+          expect(dialogText(label), findsOneWidget);
+        }
+        if (language == 'en') {
+          for (final value in ['2230', '150', '250', '70']) {
+            expect(dialogText('Target: $value'), findsOneWidget);
+          }
+        } else {
+          expect(
+            find.descendant(
+              of: dialog,
+              matching: find.textContaining('Objetivo:'),
+            ),
+            findsNothing,
+          );
+        }
+
+        final close = MaterialLocalizations.of(
+          tester.element(dialog),
+        ).closeButtonLabel;
+        await tester.tap(dialogText(close));
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
+        expect(find.text('1591'), findsOneWidget);
+      });
+    }
+  });
+
   group('Copy selected day plan', () {
     const days = [
       DietDay(
@@ -1821,6 +1918,7 @@ void main() {
       await tester.pumpWidget(result([plan.first]));
       expect(tester.takeException(), isNull);
       expect(find.text('Día 1'), findsOneWidget);
+      expect(find.text('Resumen del plan'), findsNothing);
     },
   );
 }

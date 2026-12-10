@@ -384,6 +384,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get planOverview => 'Plan overview';
+
+  @override
+  String get planDailyAverage => 'Daily average';
+
+  @override
   String get copyDayPlan => 'Copy day plan';
 
   @override

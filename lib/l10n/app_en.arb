@@ -149,6 +149,8 @@
       "value": { "type": "int" }
     }
   },
+  "planOverview": "Plan overview",
+  "planDailyAverage": "Daily average",
   "copyDayPlan": "Copy day plan",
   "dayPlanCopied": "Day plan copied",
   "dayPlanCopyFailed": "Couldn't copy the day plan",
