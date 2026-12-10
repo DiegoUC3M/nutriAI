@@ -31,8 +31,33 @@ MealPlanConfig config({
   disliked: disliked,
 );
 
-Iterable<MealItem> dishes(List<DietDay> plan) =>
-    plan.expand((d) => d.meals).expand((m) => m.items);
+/// Dish items only; loose foods have no recipe.
+Iterable<MealItem> dishes(List<DietDay> plan) => plan
+    .expand((d) => d.meals)
+    .expand((m) => m.items)
+    .where((i) => i.recipeId != null);
+
+/// Daily totals within 3 % of the calories and of each macro (at least 5 g
+/// of protein or carbs and 3 g of fat): the precision master asked for.
+void expectOnTarget(DietDay day, MealPlanConfig c, {String? reason}) {
+  final kcal = c.targetCalories;
+  expect(day.totalCalories, closeTo(kcal, kcal * 0.03), reason: reason);
+  expect(
+    day.totalProtein,
+    closeTo(c.targetProtein, max(5, c.targetProtein * 0.03)),
+    reason: reason,
+  );
+  expect(
+    day.totalCarbs,
+    closeTo(c.targetCarbs, max(5, c.targetCarbs * 0.03)),
+    reason: reason,
+  );
+  expect(
+    day.totalFat,
+    closeTo(c.targetFat, max(3, c.targetFat * 0.03)),
+    reason: reason,
+  );
+}
 
 void main() {
   useTestCatalog();
@@ -71,24 +96,15 @@ void main() {
         expect(plan, hasLength(3));
         for (final day in plan) {
           expect(day.meals, hasLength(meals));
-          expect(
-            day.totalCalories,
-            closeTo(input.targetCalories, input.targetCalories * .1),
-          );
-          expect(
-            day.totalProtein,
-            closeTo(input.targetProtein, input.targetProtein * .2),
-          );
-          expect(
-            day.totalCarbs,
-            closeTo(input.targetCarbs, input.targetCarbs * .2),
-          );
-          expect(day.totalFat, closeTo(input.targetFat, input.targetFat * .2));
-          final today = day.meals.expand((m) => m.items).map((i) => i.recipeId);
+          expectOnTarget(day, input);
+          final today = dishes([day]).map((i) => i.recipeId);
           expect(today.toSet(), hasLength(meals));
           for (final meal in day.meals) {
-            expect(meal.items, hasLength(1));
-            final dish = meal.items.single;
+            // One dish per meal; loose foods may complete it.
+            final dish = meal.items.singleWhere((i) => i.recipeId != null);
+            for (final loose in meal.items.where((i) => i != dish)) {
+              expect(foodById[loose.foodId], isNotNull, reason: loose.name);
+            }
             final recipe = recipeById[dish.recipeId]!;
             expect(
               dish.servings,
@@ -232,27 +248,42 @@ void main() {
   );
 
   test(
-    'no compatible recipes fails explicitly, never substitutes random foods',
+    'meals without a compatible dish get loose foods; no food left fails',
     () {
       final input = config(disliked: foodDatabase.map((f) => f.name).toSet());
       expect(MealPlanner.missingMealSlots(input), hasLength(5));
       expect(
         () => MealPlanner.generate(input),
-        throwsA(isA<NoCompatibleRecipesException>()),
-      );
-      expect(
-        () => MealPlanner.generate(
-          config(),
-          recipes: [recipeById['macarrones_bolonesa']!],
-        ),
         throwsA(
           isA<NoCompatibleRecipesException>().having(
             (e) => e.mealSlots,
-            'missing breakfast',
-            contains('Desayuno'),
+            'every meal',
+            hasLength(5),
           ),
         ),
       );
+      // Only lunch and dinner have a dish: the other meals are made of
+      // allowed loose foods, as master did, and the day still fits.
+      final onlyBolognese = config(days: 2, disliked: {'Atún'});
+      final plan = MealPlanner.generate(
+        onlyBolognese,
+        recipes: [recipeById['macarrones_bolonesa']!],
+        random: Random(3),
+      );
+      for (final day in plan) {
+        expectOnTarget(day, onlyBolognese);
+        for (final meal in day.meals) {
+          final hasDish = meal.items.any((i) => i.recipeId != null);
+          expect(
+            hasDish,
+            meal.name == 'Almuerzo' || meal.name == 'Cena',
+            reason: meal.name,
+          );
+          for (final item in meal.items.where((i) => i.recipeId == null)) {
+            expect(foodById[item.foodId]!.name, isNot('Atún'));
+          }
+        }
+      }
     },
   );
 
@@ -366,20 +397,16 @@ void main() {
       expect(replacement.dayNumber, 2);
       expect(replacement.meals.map((m) => m.name), getMealSlotNames(4));
       expect(recipeIds(replacement), isNot(equals(recipeIds(original))));
-      expect(
-        replacement.totalCalories,
-        closeTo(input.targetCalories, input.targetCalories * .1),
-      );
-      for (final ingredient in replacement.meals
+      expectOnTarget(replacement, input);
+      for (final food in replacement.meals
           .expand((m) => m.items)
-          .expand((i) => i.ingredients)) {
-        expect(ingredient.name, isNot('Atún'));
-        expect(
-          foodById[ingredient.foodId]!.allergenTags.intersection(
-            input.allergies,
-          ),
-          isEmpty,
-        );
+          .expand(
+            (i) => i.recipeId == null
+                ? [foodById[i.foodId]!]
+                : i.ingredients.map((g) => foodById[g.foodId]!),
+          )) {
+        expect(food.name, isNot('Atún'));
+        expect(food.allergenTags.intersection(input.allergies), isEmpty);
       }
     }
   });
@@ -401,13 +428,15 @@ void main() {
       final lunch = next.meals.singleWhere((m) => m.name == 'Almuerzo');
       expect(
         recipeIds(previous),
-        isNot(contains(lunch.items.single.recipeId)),
+        isNot(
+          contains(lunch.items.singleWhere((i) => i.recipeId != null).recipeId),
+        ),
         reason: 'seed $seed',
       );
     }
   });
 
-  test('generateDay fails explicitly when a slot has no compatible recipe', () {
+  test('generateDay fails explicitly when no food is left for a meal', () {
     expect(
       () => MealPlanner.generateDay(
         config(disliked: foodDatabase.map((f) => f.name).toSet()),
@@ -441,22 +470,26 @@ void main() {
             expect(identical(updated.meals[i], day.meals[i]), isTrue);
           }
         }
-        final dish = updated.meals[mealIndex].items.single;
-        expect(dish.recipeId, isNot(day.meals[mealIndex].items.single.recipeId));
-        final recipe = recipeById[dish.recipeId]!;
-        expect(
-          dish.servings,
-          inInclusiveRange(recipe.minServings, recipe.maxServings),
-        );
-        expect(
-          updated.totalCalories,
-          closeTo(input.targetCalories, input.targetCalories * .15),
-        );
-        for (final ingredient in dish.ingredients) {
+        final swapped = updated.meals[mealIndex];
+        String ids(Meal m) =>
+            (m.items.map((i) => i.recipeId ?? i.foodId).toList()..sort())
+                .join('|');
+        expect(ids(swapped), isNot(ids(day.meals[mealIndex])));
+        for (final dish in swapped.items.where((i) => i.recipeId != null)) {
+          final recipe = recipeById[dish.recipeId]!;
           expect(
-            foodById[ingredient.foodId]!.allergenTags,
-            isNot(contains('Gluten')),
+            dish.servings,
+            inInclusiveRange(recipe.minServings, recipe.maxServings),
           );
+        }
+        expectOnTarget(updated, input, reason: 'seed $seed meal $mealIndex');
+        for (final item in swapped.items) {
+          final foods = item.recipeId == null
+              ? [foodById[item.foodId]!]
+              : item.ingredients.map((g) => foodById[g.foodId]!);
+          for (final food in foods) {
+            expect(food.allergenTags, isNot(contains('Gluten')));
+          }
         }
       }
     }
@@ -484,13 +517,19 @@ void main() {
       random: Random(1),
     );
     expect(updated, isNotNull);
-    expect(updated!.meals[1].items.single.recipeId, isNotNull);
+    expect(updated!.meals[1].items, isNotEmpty);
+    expect(updated.meals[1].items.map((i) => i.name), isNot(contains('Pollo a la plancha (180g)')));
     expect(identical(updated.meals[0], legacy.meals[0]), isTrue);
     expect(identical(updated.meals[2], legacy.meals[2]), isTrue);
   });
 
   test('regenerateMeal returns null without an alternative or for a stale slot', () {
     final onlyBolognese = [recipeById['macarrones_bolonesa']!];
+    final nothingElse = config(
+      days: 1,
+      meals: 3,
+      disliked: foodDatabase.map((f) => f.name).toSet(),
+    );
     final day = DietDay(
       dayNumber: 1,
       meals: [
@@ -504,7 +543,7 @@ void main() {
     final input = config(days: 1, meals: 3);
     expect(
       MealPlanner.regenerateMeal(
-        input,
+        nothingElse,
         day: day,
         mealIndex: 1,
         recipes: onlyBolognese,
@@ -518,7 +557,7 @@ void main() {
     );
   });
 
-  // ─── Daily fitting precision (master #6, #13), on whole recipes ─────
+  // ─── Daily fitting precision (master #6, #13) ──────────────────────
 
   MealPlanConfig day(double p, double c, double f, {int meals = 3}) =>
       MealPlanConfig(
@@ -534,19 +573,25 @@ void main() {
       );
 
   test('Daily fitting keeps a 1230 kcal plan within 3 percent', () {
-    final input = day(90, 141, 34);
-    expect(input.targetCalories, 1230);
-    for (final meals in [3, 4, 5, 6]) {
-      for (final seed in [0, 1, 2, 3, 4]) {
-        final plan = MealPlanner.generate(
-          day(90, 141, 34, meals: meals),
-          random: Random(seed),
-        ).single;
-        expect(
-          plan.totalCalories,
-          closeTo(1230, 1230 * 0.03),
-          reason: '$meals meals, seed $seed',
-        );
+    // Master's targets (49 % of the calories from protein) and a 1.0.7-like
+    // split with the same calories.
+    for (final targets in [
+      [150.0, 90.0, 30.0],
+      [90.0, 141.0, 34.0],
+    ]) {
+      expect(day(targets[0], targets[1], targets[2]).targetCalories, 1230);
+      for (final meals in [3, 4, 5, 6]) {
+        for (final seed in [0, 1, 2, 3, 4]) {
+          final plan = MealPlanner.generate(
+            day(targets[0], targets[1], targets[2], meals: meals),
+            random: Random(seed),
+          ).single;
+          expect(
+            plan.totalCalories,
+            closeTo(1230, 1230 * 0.03),
+            reason: '$targets, $meals meals, seed $seed',
+          );
+        }
       }
     }
   });
@@ -618,47 +663,26 @@ void main() {
   });
 
   test(
-    'Targets beyond the catalog get the closest possible whole-dish day',
+    'Targets beyond the dishes are met with loose foods, none short',
     () {
-      // 49 % of calories from protein: no recipe goes above 35 %, so whole
-      // dishes cannot reach it. The plan must still be as close as the best
-      // breakfast + two mains that an exhaustive search finds.
-      final input = day(150, 90, 30);
-      final targets = [150.0, 90.0, 30.0, 1230.0];
-      final breakfasts = recipeDatabase
-          .where((r) => r.mealTypes.contains(MealType.breakfast))
-          .toList();
-      final mains = recipeDatabase
-          .where((r) => r.mealTypes.contains(MealType.main))
-          .toList();
-      var bestKcalError = double.infinity;
-      var bestProteinError = double.infinity;
-      var bestError = double.infinity;
-      for (final b in breakfasts) {
-        for (var i = 0; i < mains.length; i++) {
-          for (var j = i + 1; j < mains.length; j++) {
-            final totals = _bestFit([b, mains[i], mains[j]], targets);
-            final error = _weightedError(totals, targets);
-            if (error < bestError) {
-              bestError = error;
-              bestKcalError = (totals[3] - 1230).abs() / 1230;
-              bestProteinError = (totals[0] - 150).abs();
-            }
+      // No dish gives more than 35 % of its calories as protein. 150/90/30
+      // asks for 49 % and 300/30/20 for 80 %: loose foods complete or
+      // replace the dishes until the day is on target.
+      for (final targets in [
+        [150.0, 90.0, 30.0],
+        [300.0, 30.0, 20.0],
+      ]) {
+        for (final meals in [3, 4, 5, 6]) {
+          for (final seed in [0, 1, 2, 3, 4]) {
+            final input = day(targets[0], targets[1], targets[2], meals: meals);
+            final plan = MealPlanner.generate(
+              input,
+              random: Random(seed),
+            ).single;
+            expectOnTarget(plan, input, reason: '$targets x$meals seed $seed');
+            expect(plan.meals.every((m) => m.items.isNotEmpty), isTrue);
           }
         }
-      }
-      for (final seed in [0, 1, 2]) {
-        final plan = MealPlanner.generate(input, random: Random(seed)).single;
-        expect(
-          (plan.totalCalories - 1230).abs() / 1230,
-          lessThanOrEqualTo(bestKcalError + 0.02),
-          reason: 'seed $seed',
-        );
-        expect(
-          (plan.totalProtein - 150).abs(),
-          lessThanOrEqualTo(bestProteinError + 5),
-          reason: 'seed $seed',
-        );
       }
     },
   );
@@ -719,49 +743,4 @@ extension on MealPlanConfig {
         allergyExceptions: allergyExceptions,
         disliked: disliked,
       );
-}
-
-List<double> _totals(List<Recipe> recipes, List<double> servings) {
-  final totals = List.filled(4, 0.0);
-  for (var i = 0; i < recipes.length; i++) {
-    final r = recipes[i];
-    totals[0] += r.protein * servings[i];
-    totals[1] += r.carbs * servings[i];
-    totals[2] += r.fat * servings[i];
-    totals[3] += r.calories * servings[i];
-  }
-  return totals;
-}
-
-double _weightedError(List<double> totals, List<double> targets) {
-  const weights = [1.0, 1.0, 1.0, 2.0];
-  var error = 0.0;
-  for (var k = 0; k < 4; k++) {
-    error += weights[k] * pow((totals[k] - targets[k]) / targets[k], 2);
-  }
-  return error;
-}
-
-/// Independent reference: bounded coordinate descent on the servings.
-List<double> _bestFit(List<Recipe> recipes, List<double> targets) {
-  const weights = [1.0, 1.0, 1.0, 2.0];
-  final servings = [for (final r in recipes) r.minServings];
-  for (var sweep = 0; sweep < 60; sweep++) {
-    for (var i = 0; i < recipes.length; i++) {
-      final totals = _totals(recipes, servings);
-      final r = recipes[i];
-      final per = [r.protein, r.carbs, r.fat, r.calories];
-      var slope = 0.0;
-      var curvature = 0.0;
-      for (var k = 0; k < 4; k++) {
-        final norm = targets[k] * targets[k];
-        slope += weights[k] * (totals[k] - targets[k]) * per[k] / norm;
-        curvature += weights[k] * per[k] * per[k] / norm;
-      }
-      servings[i] = (servings[i] - slope / curvature)
-          .clamp(r.minServings, r.maxServings)
-          .toDouble();
-    }
-  }
-  return _totals(recipes, servings);
 }

@@ -600,6 +600,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get looseFoodsForMissingDishes =>
+      'Si generas igualmente, esas comidas se harán con alimentos sueltos que respetan tus alergias y descartes.';
+
+  @override
   String get dietGenerationFailed =>
       'No se ha podido generar el menú. Revisa tus ajustes y vuelve a intentarlo.';
 

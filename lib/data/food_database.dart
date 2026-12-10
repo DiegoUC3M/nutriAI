@@ -32,6 +32,39 @@ String shoppingLabel(FoodCategory cat) => switch (cat) {
   FoodCategory.fat => '🥑 Grasas saludables',
 };
 
+/// Macro categories (proteins, carbs, fats) that the user's allergies and
+/// dislikes leave without any food. The plan can still be generated (loose
+/// foods fill what dishes cannot), but it may be unbalanced, so the flow
+/// asks first, as master did.
+List<FoodCategory> emptyMacroCategories(
+  Set<String> allergies,
+  Set<String> exceptions,
+  Set<String> disliked,
+) {
+  final pool = foodDatabase.where(
+    (food) =>
+        !disliked.contains(food.name) &&
+        (exceptions.contains(food.name) ||
+            food.allergenTags.intersection(allergies).isEmpty),
+  );
+  return [
+    for (final category in [
+      FoodCategory.protein,
+      FoodCategory.carb,
+      FoodCategory.fat,
+    ])
+      if (!pool.any((food) => food.category == category)) category,
+  ];
+}
+
+/// Weight of one piece when it differs from the serving: the egg serving
+/// is two eggs. Other foods sold by the unit use their serving as one piece.
+const _gramsPerUnit = {'huevos': 50.0};
+
+extension FoodPieces on FoodItem {
+  double? get gramsPerUnit => _gramsPerUnit[id];
+}
+
 /// Alimentos que contienen un alérgeno concreto.
 List<FoodItem> foodsWithAllergen(String tag) =>
     foodDatabase.where((f) => f.allergenTags.contains(tag)).toList();

@@ -38,10 +38,12 @@ Map<String, List<ShoppingListItem>> buildShoppingList(List<DietDay> days) {
             );
           }
         } else {
-          // Read-only compatibility with the old single-food generator.
-          // Unknown legacy combinations stay as saved: do not invent a split.
-          final name = _legacyFoodName(item.name);
-          final food = foodByName[name];
+          // A loose food carries its id; plans of the old single-food
+          // generator only the name. Unknown legacy combinations stay as
+          // saved: do not invent a split.
+          final loose = item.foodId == null ? null : foodById[item.foodId];
+          final name = loose?.name ?? _legacyFoodName(item.name);
+          final food = loose ?? foodByName[name];
           final grams = item.grams > 0
               ? item.grams
               : double.tryParse(
@@ -118,17 +120,12 @@ String _legacyFoodName(String name) {
   return clean.trim();
 }
 
-/// Weight of one piece when it differs from the catalog serving: the egg
-/// serving is two eggs. Other foods sold by the unit (fruit, yogurts) use
-/// their serving size as one piece, as master did.
-const _gramsPerUnit = {'huevos': 50.0};
-
 /// Quantity as the user buys it: foods sold by the unit ('ud') in whole
 /// pieces, liquids in ml/L and the rest in g/kg.
 String formatShoppingQuantity(ShoppingListItem item, Locale locale) {
   final food = foodById[item.id];
   if (food?.defaultUnit == 'ud' && item.grams > 0) {
-    final gramsPerUnit = _gramsPerUnit[item.id] ?? food!.defaultServingG;
+    final gramsPerUnit = food!.gramsPerUnit ?? food.defaultServingG;
     final count = (item.grams / gramsPerUnit).ceil();
     if (locale.languageCode == 'en') {
       return '$count ${count == 1 ? 'unit' : 'units'}';

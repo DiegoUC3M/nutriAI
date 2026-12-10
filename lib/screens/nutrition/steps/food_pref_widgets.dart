@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../data/food_database.dart';
-import '../../../data/recipe_database.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
 import '../../../theme/app_theme.dart';
@@ -277,9 +276,9 @@ class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
     final locale = Localizations.localeOf(context);
     final query = normalizeFoodSearch(_searchController.text.trim());
     final isSearching = query.isNotEmpty;
-    // Only foods that some recipe uses: a favorite or a dislike must be able
-    // to change the plan.
-    final groups = recipeFoodGroups(widget.allergies, widget.allergyExceptions)
+    // Every food the allergies allow: dishes use most of them, and the
+    // planner adds a favorite without a dish as a loose food.
+    final groups = filteredFoodGroups(widget.allergies, widget.allergyExceptions)
         .map((group) => FoodGroup(
               emoji: group.emoji,
               title: group.title,

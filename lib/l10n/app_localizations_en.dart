@@ -596,6 +596,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get looseFoodsForMissingDishes =>
+      'If you generate anyway, those meals will be made of single foods that respect your allergies and dislikes.';
+
+  @override
   String get dietGenerationFailed =>
       'The meal plan could not be generated. Review your settings and try again.';
 

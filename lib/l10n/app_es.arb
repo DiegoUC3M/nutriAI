@@ -187,6 +187,7 @@
   "ingredientWeightsNote": "Pesos cocidos o listos para comer; avena en seco. Los macros son aproximados.",
   "noCompatibleRecipes": "Faltan platos compatibles",
   "noCompatibleRecipesFor": "No hay recetas compatibles para: {meals}. Revisa tus preferencias o el número de comidas. No se omitirán ingredientes ni restricciones para completar el menú.",
+  "looseFoodsForMissingDishes": "Si generas igualmente, esas comidas se harán con alimentos sueltos que respetan tus alergias y descartes.",
   "dietGenerationFailed": "No se ha podido generar el menú. Revisa tus ajustes y vuelve a intentarlo.",
   "reviewSavedPreferences": "Esta dieta antigua no guardaba tus preferencias. Revísalas antes de generar nuevos platos.",
   "loadingCatalog": "Cargando el catálogo de platos...",

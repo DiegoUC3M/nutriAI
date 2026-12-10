@@ -67,6 +67,9 @@ class MealItem {
   final int calories;
   final double grams;
   final String? recipeId;
+
+  /// Catalog id of a loose food (an item that is not a dish).
+  final String? foodId;
   final String? nameEn;
   final String? preparation;
   final String? preparationEn;
@@ -81,6 +84,7 @@ class MealItem {
     this.calories, {
     this.grams = 0,
     this.recipeId,
+    this.foodId,
     this.nameEn,
     this.preparation,
     this.preparationEn,
@@ -116,6 +120,7 @@ class MealItem {
     'calories': calories,
     'grams': grams,
     if (recipeId != null) 'recipeId': recipeId,
+    if (foodId != null) 'foodId': foodId,
     if (nameEn != null) 'nameEn': nameEn,
     if (preparation != null) 'preparation': preparation,
     if (preparationEn != null) 'preparationEn': preparationEn,
@@ -132,6 +137,7 @@ class MealItem {
     (j['calories'] as num).toInt(),
     grams: (j['grams'] as num?)?.toDouble() ?? 0,
     recipeId: j['recipeId'] as String?,
+    foodId: j['foodId'] as String?,
     nameEn: j['nameEn'] as String?,
     preparation: j['preparation'] as String?,
     preparationEn: j['preparationEn'] as String?,

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../data/recipe_database.dart';
+import '../../data/food_database.dart';
 import '../../models/diet_plan.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/translations.dart';
@@ -310,8 +310,9 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     if (!_canContinue) return;
     if (_currentStep < _totalSteps - 1) {
       if (_currentStep == 0) {
-        // Leaving allergies → remove stale favorites/disliked
-        final allowed = recipeFoodGroups(_allergies, _allergyExceptions)
+        // Leaving allergies → drop only the favorites/disliked that an
+        // allergy now excludes.
+        final allowed = filteredFoodGroups(_allergies, _allergyExceptions)
             .expand((g) => g.foods)
             .toSet();
         final prevFavCount = _favoritesFoods.length;
@@ -373,54 +374,63 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
         disliked: Set.of(_dislikedFoods),
       );
 
-  /// Master's warning comes first (a macro category has no food left, the
-  /// user may still go on); then 1.0.7's check that every meal slot has a
-  /// whole compatible dish.
+  /// Master's warning comes first: a macro category has no food left.
+  /// "Generate anyway" generates, as in master. Otherwise 1.0.7's check
+  /// tells which meals have no compatible dish; those meals can still be
+  /// made of loose foods.
   Future<void> _checkPoolAndGenerate() async {
-    if (!await _confirmEmptyCategories() || !mounted) return;
-    _checkMealSlotsAndGenerate();
-  }
-
-  void _checkMealSlotsAndGenerate() {
-    // Recipes are never split to fit restrictions: every meal slot needs at
-    // least one whole compatible dish.
-    final missing = MealPlanner.missingMealSlots(_planConfig());
-    if (missing.isEmpty) {
+    final categories = await _confirmEmptyCategories();
+    if (categories == null || !mounted) return;
+    if (categories) {
       _startGeneration();
       return;
     }
+    if (await _confirmMissingDishes() && mounted) _startGeneration();
+  }
+
+  /// Whether to generate when some meal has no compatible dish. Dishes are
+  /// never split to fit restrictions: those meals get loose foods instead.
+  Future<bool> _confirmMissingDishes() async {
+    final missing = MealPlanner.missingMealSlots(_planConfig());
+    if (missing.isEmpty) return true;
     final l10n = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context);
-    showDialog<void>(
+    final meals = missing.map((name) => tr(name, locale)).join(', ');
+    final proceed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.noCompatibleRecipes),
         content: Text(
-          l10n.noCompatibleRecipesFor(
-            missing.map((name) => tr(name, locale)).join(', '),
-          ),
+          '${l10n.noCompatibleRecipesFor(meals)}\n\n'
+          '${l10n.looseFoodsForMissingDishes}',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () => Navigator.pop(ctx, false),
             child: Text(l10n.goBack),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.generateAnyway),
           ),
         ],
       ),
     );
+    return proceed == true;
   }
 
   /// Master's warning: allergies and dislikes left a macro category with
   /// no food. The plan can still be generated, maybe unbalanced. Returns
-  /// whether to go on.
-  Future<bool> _confirmEmptyCategories() async {
+  /// null to go back, true after "Generate anyway" and false when no
+  /// category is empty.
+  Future<bool?> _confirmEmptyCategories() async {
     final missing = emptyMacroCategories(
       _allergies,
       _allergyExceptions,
       _dislikedFoods,
     ).map((category) => category.name).toList();
 
-    if (missing.isEmpty) return true;
+    if (missing.isEmpty) return false;
 
     final proceed = await showDialog<bool>(
       context: context,
@@ -525,7 +535,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
         );
       },
     );
-    return proceed == true;
+    return proceed == true ? true : null;
   }
 
   Future<void> _regenerateDay(int dayIndex) async {

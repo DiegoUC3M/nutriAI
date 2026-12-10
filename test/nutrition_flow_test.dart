@@ -1247,7 +1247,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(captured, hasLength(7));
-      final firstDish = captured!.first.meals.first.items.single;
+      // The dish comes first; loose foods may complete the meal.
+      final firstDish = captured!.first.meals.first.items.first;
       expect(firstDish.recipeId, isNotNull);
       expect(find.text(firstDish.name), findsOneWidget);
       await tester.tap(find.text('Ingredientes y preparación').first);
@@ -1413,20 +1414,262 @@ void main() {
         expect(find.text(category), findsOneWidget);
       }
       await tester.tap(find.text('Generar igualmente'));
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      // Then 1.0.7's check: no meal slot has a whole compatible dish.
+      // Master generates right away; with no food at all nothing can be
+      // made, so the result step explains why and saves no partial plan.
       expect(find.text('Categorías sin alimentos'), findsNothing);
-      expect(find.text('Faltan platos compatibles'), findsOneWidget);
+      expect(find.text('Faltan platos compatibles'), findsNothing);
       expect(
-        find.textContaining('Desayuno, Media mañana, Almuerzo, Merienda, Cena'),
+        find.textContaining(
+          'No hay recetas compatibles para: Desayuno, Media mañana, '
+          'Almuerzo, Merienda, Cena',
+        ),
         findsOneWidget,
       );
-      await tester.tap(find.text('Volver'));
-      await tester.pumpAndSettle();
-      expect(find.text('Configura tu plan'), findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('saved_diet'), isNull);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Generar igualmente makes a plan of loose foods without the empty category',
+    (tester) async {
+      _phoneSize(tester);
+      final fats = foodDatabase
+          .where((food) => food.category == FoodCategory.fat)
+          .map((food) => food.name)
+          .toSet();
+      SharedPreferences.setMockInitialValues({
+        NutritionFlowScreen.preferencesPrefsKey: jsonEncode({
+          'disliked': fats.toList(),
+          'days': 2,
+          'mealsPerDay': 4,
+        }),
+      });
+      List<DietDay>? captured;
+      await tester.pumpWidget(
+        _app(NutritionFlowScreen(onDietChanged: (diet) => captured = diet)),
+      );
+      await tester.pumpAndSettle();
+      for (var step = 0; step < 5; step++) {
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Generar Dieta'));
+      await tester.pumpAndSettle();
+      expect(find.text('Categorías sin alimentos'), findsOneWidget);
+      expect(find.text('Grasas'), findsOneWidget);
+      await tester.tap(find.text('Generar igualmente'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Faltan platos compatibles'), findsNothing);
+      expect(captured, hasLength(2));
+      for (final day in captured!) {
+        expect(day.meals, hasLength(4));
+        for (final meal in day.meals) {
+          expect(meal.items, isNotEmpty, reason: meal.name);
+          for (final item in meal.items) {
+            final foods = item.recipeId == null
+                ? [foodById[item.foodId]!]
+                : item.ingredients.map((i) => foodById[i.foodId]!);
+            for (final food in foods) {
+              expect(food.category, isNot(FoodCategory.fat), reason: item.name);
+            }
+          }
+        }
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'meals without a dish keep the 1.0.7 notice and can use loose foods',
+    (tester) async {
+      _phoneSize(tester);
+      // These dislikes leave no snack dish, but every macro category keeps
+      // foods and breakfasts and mains keep their dishes.
+      const noSnackDish = {
+        'Almendras',
+        'Mantequilla de cacahuete',
+        'Naranja',
+        'Plátano',
+        'Queso cottage',
+        'Tahini',
+        'Tomate',
+      };
+      SharedPreferences.setMockInitialValues({
+        NutritionFlowScreen.preferencesPrefsKey: jsonEncode({
+          'disliked': noSnackDish.toList(),
+          'days': 1,
+          'mealsPerDay': 5,
+        }),
+      });
+      List<DietDay>? captured;
+      await tester.pumpWidget(
+        _app(NutritionFlowScreen(onDietChanged: (diet) => captured = diet)),
+      );
+      await tester.pumpAndSettle();
+      for (var step = 0; step < 5; step++) {
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Generar Dieta'));
+      await tester.pumpAndSettle();
+      expect(find.text('Categorías sin alimentos'), findsNothing);
+      expect(find.text('Faltan platos compatibles'), findsOneWidget);
+      expect(find.textContaining('Media mañana, Merienda'), findsOneWidget);
+      expect(find.textContaining('alimentos sueltos'), findsOneWidget);
+      await tester.tap(find.text('Volver'));
+      await tester.pumpAndSettle();
+      expect(find.text('Configura tu plan'), findsOneWidget);
+      expect(captured, isNull);
+
+      await tester.tap(find.text('Generar Dieta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Generar igualmente'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      final day = captured!.single;
+      for (final meal in day.meals) {
+        final isSnack = meal.name == 'Media mañana' || meal.name == 'Merienda';
+        expect(
+          meal.items.any((i) => i.recipeId != null),
+          !isSnack,
+          reason: meal.name,
+        );
+        for (final item in meal.items.where((i) => i.recipeId == null)) {
+          expect(noSnackDish, isNot(contains(foodById[item.foodId]!.name)));
+        }
+        if (isSnack) {
+          // A loose-food snack keeps master's budget: 65–135 % of its share.
+          expect(
+            meal.totalCalories / day.totalCalories,
+            inInclusiveRange(0.04, 0.16),
+            reason: meal.items.map((i) => i.name).join(' + '),
+          );
+        }
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'all 106 foods can be favorites or dislikes; only allergies drop them',
+    (tester) async {
+      _phoneSize(tester);
+      expect(foodDatabase, hasLength(106));
+      SharedPreferences.setMockInitialValues({
+        NutritionFlowScreen.preferencesPrefsKey: jsonEncode({
+          'favorites': ['Mango', 'Pollo', 'Gambas'],
+          'disliked': ['Cordero', 'Sandía'],
+        }),
+      });
+      await tester.pumpWidget(_app(const NutritionFlowScreen()));
+      await tester.pumpAndSettle();
+      // Gambas has the Mariscos allergen: that favorite goes, the rest stay.
+      await tester.tap(find.text('Mariscos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<StepFavorites>(find.byType(StepFavorites)).favorites,
+        {'Mango', 'Pollo'},
+      );
+      // A food that no dish uses is offered too.
+      await tester.enterText(find.byType(TextField), 'cerezas');
+      await tester.pumpAndSettle();
+      expect(find.text('Cerezas'), findsOneWidget);
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<StepDisliked>(find.byType(StepDisliked)).disliked,
+        {'Cordero', 'Sandía'},
+      );
+      final prefs = await SharedPreferences.getInstance();
+      final saved = jsonDecode(
+        prefs.getString(NutritionFlowScreen.preferencesPrefsKey)!,
+      ) as Map<String, dynamic>;
+      expect(Set.of(saved['favorites'] as List), {'Mango', 'Pollo'});
+      expect(Set.of(saved['disliked'] as List), {'Cordero', 'Sandía'});
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final language in ['es', 'en']) {
+    testWidgets('$language: loose foods show, copy and add to the list', (
+      tester,
+    ) async {
+      _phoneSize(tester);
+      final turkey = foodById['pavo']!;
+      final plan = [
+        DietDay(
+          dayNumber: 1,
+          meals: [
+            Meal(
+              name: 'Almuerzo',
+              items: [
+                MealItem.fromRecipe(recipeById['macarrones_bolonesa']!, 1),
+                MealItem(
+                  'Pavo a la plancha (175g)',
+                  turkey.carbsForGrams(175),
+                  turkey.proteinForGrams(175),
+                  turkey.fatForGrams(175),
+                  turkey.caloriesForGrams(175),
+                  grams: 175,
+                  foodId: turkey.id,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ];
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: plan,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: () {},
+            onGoToShoppingList: () {},
+          ),
+          language: language,
+        ),
+      );
+      final label = language == 'es'
+          ? 'Pavo a la plancha (175g)'
+          : 'Grilled turkey (175g)';
+      expect(find.text(label), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.copy_outlined));
+      await tester.pumpAndSettle();
+      expect(copied, contains('• $label'));
+
+      await tester.pumpWidget(
+        _app(StepShoppingList(dietDays: plan), language: language),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(language == 'es' ? 'Pavo' : 'Turkey'), findsOneWidget);
+      expect(find.text('175 g'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'an empty macro category warns first and Volver keeps the wizard open',

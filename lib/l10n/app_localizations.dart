@@ -1127,6 +1127,12 @@ abstract class AppLocalizations {
   /// **'No compatible recipes for: {meals}. Review your preferences or the number of meals. Ingredients and restrictions will not be skipped to fill the menu.'**
   String noCompatibleRecipesFor(String meals);
 
+  /// No description provided for @looseFoodsForMissingDishes.
+  ///
+  /// In en, this message translates to:
+  /// **'If you generate anyway, those meals will be made of single foods that respect your allergies and dislikes.'**
+  String get looseFoodsForMissingDishes;
+
   /// No description provided for @dietGenerationFailed.
   ///
   /// In en, this message translates to:
