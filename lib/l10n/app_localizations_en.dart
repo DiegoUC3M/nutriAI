@@ -488,6 +488,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shoppingListCopyFailed => 'Couldn\'t copy the shopping list';
 
   @override
+  String get copyRemainingShoppingItems => 'Copy remaining items';
+
+  @override
+  String get remainingShoppingItemsCopied => 'Remaining items copied';
+
+  @override
   String get showOnlyPendingShoppingItems => 'Show only items left to buy';
 
   @override

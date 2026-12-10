@@ -193,6 +193,8 @@
   "copyShoppingList": "Copy shopping list",
   "shoppingListCopied": "Shopping list copied",
   "shoppingListCopyFailed": "Couldn't copy the shopping list",
+  "copyRemainingShoppingItems": "Copy remaining items",
+  "remainingShoppingItemsCopied": "Remaining items copied",
   "showOnlyPendingShoppingItems": "Show only items left to buy",
   "allShoppingItemsPurchased": "You've bought everything on this list.",
   "shoppingSearchLabel": "Search ingredients",

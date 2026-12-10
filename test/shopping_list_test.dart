@@ -469,6 +469,104 @@ void main() {
       });
     }
 
+    for (final (language, button, eggs, rice, feedback, expected, allChecked) in [
+      (
+        'es',
+        'Copiar lo que falta',
+        'Huevos',
+        'Arroz',
+        'Se ha copiado lo que falta',
+        'Lista de la compra\n\n🌾 Carbohidratos\n• Arroz — 80 g',
+        '2 / 2 comprados',
+      ),
+      (
+        'en',
+        'Copy remaining items',
+        'Eggs',
+        'Rice',
+        'Remaining items copied',
+        'Shopping List\n\n🌾 Carbohydrates\n• Rice — 80 g',
+        '2 / 2 purchased',
+      ),
+    ]) {
+      testWidgets('copies only remaining items regardless of search ($language)', (
+        tester,
+      ) async {
+        SharedPreferences.setMockInitialValues({});
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final calls = <MethodCall>[];
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') calls.add(call);
+          return null;
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: StepShoppingList(dietDays: eggsDiet)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final copyRemaining = find.text(button);
+        expect(copyRemaining, findsNothing);
+
+        await tester.tap(find.text(eggs));
+        await tester.pumpAndSettle();
+        final search = find.byType(TextField);
+        await tester.enterText(search, 'zzzz');
+        await tester.pumpAndSettle();
+        expect(find.text(rice), findsNothing);
+        await tester.tap(copyRemaining);
+        await tester.pumpAndSettle();
+
+        expect(calls.single.arguments, {'text': expected});
+        expect(find.text(feedback), findsOneWidget);
+
+        tester
+            .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+            .removeCurrentSnackBar();
+        await tester.enterText(search, '');
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(ListView), const Offset(0, -250));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(rice).hitTestable());
+        await tester.pumpAndSettle();
+        expect(find.text(allChecked), findsOneWidget);
+        expect(copyRemaining, findsNothing);
+      });
+    }
+
+    testWidgets('reports clipboard errors when copying remaining items', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          throw PlatformException(code: 'unavailable');
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      await tester.pumpWidget(shoppingList(eggsDiet));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Huevos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copiar lo que falta'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No se pudo copiar la lista de la compra'), findsOneWidget);
+      expect(find.text('Se ha copiado lo que falta'), findsNothing);
+    });
+
     testWidgets('reports clipboard errors', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final messenger = tester.binding.defaultBinaryMessenger;
