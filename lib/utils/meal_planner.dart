@@ -738,14 +738,22 @@ class MealPlanner {
           add(pick(fruits, []), side: cereals.isNotEmpty);
         }
       case _LooseKind.snack:
-        // Un snack: fruta, grasa o lácteo
+        // Un snack: fruta, grasa o lácteo. Each snack food stays within one
+        // serving, so while the servings fall short of the snack's calorie
+        // budget a food of another kind joins it (fruit and yogurt, then
+        // nuts).
         final options = [
           if (fruits.isNotEmpty) fruits,
           if (fats.isNotEmpty) fats,
           if (dairy.isNotEmpty) dairy,
         ];
-        if (options.isNotEmpty) {
-          add(pick(options[rng.nextInt(options.length)], []));
+        final minKcal =
+            config.targetCalories * slot.calorieFraction * _mealBudget.$1;
+        var kcal = 0.0;
+        while (options.isNotEmpty && kcal < minKcal) {
+          final food = pick(options.removeAt(rng.nextInt(options.length)), []);
+          add(food);
+          kcal += food.caloriesForGrams(food.defaultServingG);
         }
       case _LooseKind.mainMeal:
         final protein = proteins.isNotEmpty;

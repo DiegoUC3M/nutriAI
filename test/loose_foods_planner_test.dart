@@ -127,6 +127,42 @@ void main() {
     }
   });
 
+  test('A loose snack gets a second food when one serving is not enough', () {
+    // No snack dish is left, and one serving of fruit (say 100 g of figs,
+    // 74 kcal) is far below a 2500 kcal day's snack: another kind of snack
+    // food joins it instead of a tiny snack or an oversized portion.
+    const noSnackDish = {
+      'Almendras',
+      'Mantequilla de cacahuete',
+      'Naranja',
+      'Plátano',
+      'Queso cottage',
+      'Tahini',
+      'Tomate',
+    };
+    for (var seed = 0; seed < 20; seed++) {
+      final day = MealPlanner.generate(
+        _config(150, 300, 80, mealsPerDay: 5, disliked: noSnackDish),
+        random: Random(seed),
+      ).single;
+      for (final meal in day.meals) {
+        if (meal.name != 'Media mañana' && meal.name != 'Merienda') continue;
+        final names = meal.items.map((i) => i.name).join(' + ');
+        expect(meal.items.every((i) => i.recipeId == null), isTrue);
+        expect(
+          meal.totalCalories / day.totalCalories,
+          inInclusiveRange(0.06, 0.14),
+          reason: 'seed $seed: $names',
+        );
+        for (final item in meal.items) {
+          final food = foodById[item.foodId]!;
+          expect(noSnackDish, isNot(contains(food.name)));
+          expect(item.grams, lessThanOrEqualTo(food.defaultServingG));
+        }
+      }
+    }
+  });
+
   test(
     'Oil-only snacks do not force the six-meal plan over its fat target',
     () {
