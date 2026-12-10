@@ -276,6 +276,8 @@ class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
     final locale = Localizations.localeOf(context);
     final query = normalizeFoodSearch(_searchController.text.trim());
     final isSearching = query.isNotEmpty;
+    // Every food the allergies allow: dishes use most of them, and the
+    // planner adds a favorite without a dish as a loose food.
     final groups = filteredFoodGroups(widget.allergies, widget.allergyExceptions)
         .map((group) => FoodGroup(
               emoji: group.emoji,
@@ -385,15 +387,16 @@ class _ExpandableCategoryCard extends StatelessWidget {
                 children: [
                   Text(emoji, style: const TextStyle(fontSize: 16)),
                   const SizedBox(width: 8),
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   if (count > 0)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),

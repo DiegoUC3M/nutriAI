@@ -1,9 +1,9 @@
 import 'dart:math';
 
 import '../data/food_database.dart';
-import '../screens/nutrition/nutrition_flow_screen.dart';
-
-// ─── Configuración de entrada ────────────────────────────────────
+import '../data/recipe_database.dart';
+import '../models/diet_plan.dart';
+import '../models/recipe.dart';
 
 class MealPlanConfig {
   final double targetProtein;
@@ -46,77 +46,63 @@ class MealPlanConfig {
     'disliked': disliked.toList(),
   };
 
-  factory MealPlanConfig.fromJson(Map<String, dynamic> json) => MealPlanConfig(
-    targetProtein: (json['targetProtein'] as num).toDouble(),
-    targetCarbs: (json['targetCarbs'] as num).toDouble(),
-    targetFat: (json['targetFat'] as num).toDouble(),
-    days: json['days'] as int,
-    mealsPerDay: json['mealsPerDay'] as int,
-    varietyLevel: json['varietyLevel'] as String,
-    favorites: Set<String>.from(json['favorites'] as List),
-    allergies: Set<String>.from(json['allergies'] as List),
-    allergyExceptions: Set<String>.from(json['allergyExceptions'] as List),
-    disliked: Set<String>.from(json['disliked'] as List),
+  factory MealPlanConfig.fromJson(Map<String, dynamic> j) => MealPlanConfig(
+    targetProtein: (j['targetProtein'] as num).toDouble(),
+    targetCarbs: (j['targetCarbs'] as num).toDouble(),
+    targetFat: (j['targetFat'] as num).toDouble(),
+    days: j['days'] as int,
+    mealsPerDay: j['mealsPerDay'] as int,
+    varietyLevel: j['varietyLevel'] as String,
+    favorites: Set<String>.from(j['favorites'] as List),
+    allergies: Set<String>.from(j['allergies'] as List),
+    allergyExceptions: Set<String>.from(j['allergyExceptions'] as List? ?? []),
+    disliked: Set<String>.from(j['disliked'] as List),
   );
 }
 
-// ─── Tipos internos ──────────────────────────────────────────────
-
-enum _MealType { breakfast, snack, mainMeal, lightDinner }
+/// How a meal is put together from loose foods (master's food-by-food
+/// planner) when no dish fits.
+enum _LooseKind { breakfast, snack, mainMeal, lightDinner }
 
 class _MealSlot {
   final String name;
   final double calorieFraction;
-  final _MealType type;
+  final MealType type;
+  final _LooseKind loose;
 
-  const _MealSlot(this.name, this.calorieFraction, this.type);
+  const _MealSlot(this.name, this.calorieFraction, this.type, this.loose);
 }
 
-typedef _MealBudget = ({int index, double minCalories, double maxCalories});
+// ─── Configuración de slots según nº de comidas ──────────────────
 
-class _Portion {
-  static const stepGrams = 5.0;
-  static const calorieWeight = 0.75;
-
-  final FoodItem food;
-  final List<double> perStep;
-  final bool optional;
-  final int maxSteps;
-  final int minServingSteps;
-  late _MealBudget budget;
-  int steps;
-
-  _Portion(
-    this.food,
-    double grams, {
-    this.optional = false,
-    double? maxGrams,
-    double? minGrams,
-  })  : perStep = [
-        food.proteinForGrams(stepGrams) * 4,
-        food.carbsForGrams(stepGrams) * 4,
-        food.fatForGrams(stepGrams) * 9,
-        food.caloriesPer100g * (stepGrams / 100) * calorieWeight,
-      ],
-      maxSteps = min(
-        switch (food.category) {
-          FoodCategory.fat => 12,
-          FoodCategory.protein => 70,
-          _ => 50,
-        },
-        maxGrams == null ? 70 : (maxGrams / stepGrams).floor(),
-      ),
-      minServingSteps = max(
-        food.category == FoodCategory.fat ? 1 : 4,
-        minGrams == null ? 0 : (minGrams / stepGrams).ceil(),
-      ),
-      steps = (grams / stepGrams).round() {
-    if (!optional) steps = steps.clamp(min(minServingSteps, maxSteps), maxSteps);
-  }
-
-  double get grams => steps * stepGrams;
-  double get caloriesPerStep => food.caloriesPer100g * (stepGrams / 100);
-}
+const _slotConfigs = <int, List<_MealSlot>>{
+  3: [
+    _MealSlot('Desayuno', 0.30, MealType.breakfast, _LooseKind.breakfast),
+    _MealSlot('Almuerzo', 0.40, MealType.main, _LooseKind.mainMeal),
+    _MealSlot('Cena', 0.30, MealType.main, _LooseKind.lightDinner),
+  ],
+  4: [
+    _MealSlot('Desayuno', 0.25, MealType.breakfast, _LooseKind.breakfast),
+    _MealSlot('Almuerzo', 0.35, MealType.main, _LooseKind.mainMeal),
+    _MealSlot('Merienda', 0.10, MealType.snack, _LooseKind.snack),
+    _MealSlot('Cena', 0.30, MealType.main, _LooseKind.lightDinner),
+  ],
+  5: [
+    _MealSlot('Desayuno', 0.25, MealType.breakfast, _LooseKind.breakfast),
+    _MealSlot('Media mañana', 0.10, MealType.snack, _LooseKind.snack),
+    _MealSlot('Almuerzo', 0.30, MealType.main, _LooseKind.mainMeal),
+    _MealSlot('Merienda', 0.10, MealType.snack, _LooseKind.snack),
+    _MealSlot('Cena', 0.25, MealType.main, _LooseKind.lightDinner),
+  ],
+  6: [
+    _MealSlot('Desayuno', 0.20, MealType.breakfast, _LooseKind.breakfast),
+    _MealSlot('Media mañana', 0.10, MealType.snack, _LooseKind.snack),
+    _MealSlot('Almuerzo', 0.28, MealType.main, _LooseKind.mainMeal),
+    _MealSlot('Merienda', 0.10, MealType.snack, _LooseKind.snack),
+    _MealSlot('Pre-cena', 0.07, MealType.snack, _LooseKind.snack),
+    _MealSlot('Cena', 0.25, MealType.main, _LooseKind.lightDinner),
+  ],
+};
 
 // Métodos de cocción para dar variedad a los nombres
 const _cookingMethods = [
@@ -127,40 +113,13 @@ const _cookingMethods = [
   'al vapor',
 ];
 
-// ─── Configuración de slots según nº de comidas ──────────────────
-
-const _slotConfigs = <int, List<_MealSlot>>{
-  3: [
-    _MealSlot('Desayuno', 0.30, _MealType.breakfast),
-    _MealSlot('Almuerzo', 0.40, _MealType.mainMeal),
-    _MealSlot('Cena', 0.30, _MealType.lightDinner),
-  ],
-  4: [
-    _MealSlot('Desayuno', 0.25, _MealType.breakfast),
-    _MealSlot('Almuerzo', 0.35, _MealType.mainMeal),
-    _MealSlot('Merienda', 0.10, _MealType.snack),
-    _MealSlot('Cena', 0.30, _MealType.lightDinner),
-  ],
-  5: [
-    _MealSlot('Desayuno', 0.25, _MealType.breakfast),
-    _MealSlot('Media mañana', 0.10, _MealType.snack),
-    _MealSlot('Almuerzo', 0.30, _MealType.mainMeal),
-    _MealSlot('Merienda', 0.10, _MealType.snack),
-    _MealSlot('Cena', 0.25, _MealType.lightDinner),
-  ],
-  6: [
-    _MealSlot('Desayuno', 0.20, _MealType.breakfast),
-    _MealSlot('Media mañana', 0.10, _MealType.snack),
-    _MealSlot('Almuerzo', 0.28, _MealType.mainMeal),
-    _MealSlot('Merienda', 0.10, _MealType.snack),
-    _MealSlot('Pre-cena', 0.07, _MealType.snack),
-    _MealSlot('Cena', 0.25, _MealType.lightDinner),
-  ],
-};
-
 // Alimentos aptos para desayuno
 const _breakfastCarbs = {
-  'Avena', 'Pan integral', 'Tortillas', 'Pan de centeno', 'Tortitas de arroz',
+  'Avena',
+  'Pan integral',
+  'Tortillas',
+  'Pan de centeno',
+  'Tortitas de arroz',
 };
 const _breakfastProteins = {'Huevos', 'Pavo', 'Claras de huevo'};
 
@@ -169,163 +128,242 @@ const _breakfastProteins = {'Huevos', 'Pavo', 'Claras de huevo'};
 const _breakfastCarbMaxServings = 2.5;
 const _breakfastProteinMinServings = 0.5;
 
-// ─── Generador principal ─────────────────────────────────────────
+/// Loose foods are weighed in 5 g steps, as in master.
+const _foodStep = 5.0;
 
+class NoCompatibleRecipesException implements Exception {
+  final List<String> mealSlots;
+  const NoCompatibleRecipesException(this.mealSlots);
+}
+
+/// Builds plans from whole recipes (1.0.7). When the dishes cannot reach the
+/// daily targets, or a meal has no compatible dish, it adds loose foods in
+/// grams and, if needed, makes meals out of loose foods only (master).
 class MealPlanner {
-  static List<DietDay> generate(MealPlanConfig config, {Random? random}) {
-    final rng = random ?? Random();
-    final slots = _slotConfigs[config.mealsPerDay] ?? _slotConfigs[5]!;
-    final pool = _filterPool(config);
+  /// Filter entire recipes; removing a disliked/allergenic ingredient would
+  /// silently change the dish. Exceptions apply only to the named food.
+  static List<Recipe> compatibleRecipes(
+    MealPlanConfig config, {
+    List<Recipe>? recipes,
+  }) => (recipes ?? recipeDatabase)
+      .where(
+        (recipe) => recipe.ingredients.every((i) => _allowed(i.food, config)),
+      )
+      .toList();
 
-    // Tracking para variedad
-    final recentProteins = <String>[];
-    final recentCarbs = <String>[];
-    final recentVeggies = <String>[];
+  /// Foods a meal may use on their own, with the same filters as recipes.
+  static List<FoodItem> compatibleFoods(MealPlanConfig config) =>
+      foodDatabase.where((food) => _allowed(food, config)).toList();
 
-    final days = <DietDay>[];
+  static bool _allowed(FoodItem food, MealPlanConfig config) =>
+      !config.disliked.contains(food.name) &&
+      (config.allergyExceptions.contains(food.name) ||
+          food.allergenTags.intersection(config.allergies).isEmpty);
 
-    for (int d = 0; d < config.days; d++) {
-      days.add(_buildDay(
-        dayNumber: d + 1,
-        slots: slots,
-        pool: pool,
-        config: config,
-        rng: rng,
-        recentProteins: recentProteins,
-        recentCarbs: recentCarbs,
-        recentVeggies: recentVeggies,
-      ));
+  /// Meals without any compatible dish. The planner fills them with loose
+  /// foods; the flow tells the user first.
+  static List<String> missingMealSlots(MealPlanConfig config) {
+    final recipes = compatibleRecipes(config);
+    return (_slotConfigs[config.mealsPerDay] ?? [])
+        .where((slot) => !recipes.any((r) => r.mealTypes.contains(slot.type)))
+        .map((slot) => slot.name)
+        .toList();
+  }
+
+  static List<DietDay> generate(
+    MealPlanConfig config, {
+    Random? random,
+    List<Recipe>? recipes,
+  }) {
+    if (config.days < 1 || config.days > 30) {
+      throw ArgumentError('Invalid meal plan targets or duration');
     }
-
+    final plan = _PlanContext(config, recipes);
+    final rng = random ?? Random();
+    final history = _History();
+    final days = <DietDay>[];
+    for (var day = 0; day < config.days; day++) {
+      final parts = _planDay(plan, history, rng);
+      history.addDay(plan.slots, parts);
+      days.add(_toDay(day + 1, plan.slots, parts));
+    }
     return days;
   }
 
+  /// A new version of one day. Recipes and foods eaten on [recentDays]
+  /// count for variety, and up to five attempts try to differ from
+  /// [previousDay].
   static DietDay generateDay(
     MealPlanConfig config, {
     required int dayNumber,
     DietDay? previousDay,
     List<DietDay> recentDays = const [],
     Random? random,
+    List<Recipe>? recipes,
   }) {
+    final plan = _PlanContext(config, recipes);
     final rng = random ?? Random();
-    final slots = _slotConfigs[config.mealsPerDay] ?? _slotConfigs[5]!;
-    final pool = _filterPool(config);
-    final previousSignature =
-        previousDay == null ? null : _daySignature(previousDay);
-
-    final seededProteins = <String>[];
-    final seededCarbs = <String>[];
-    final seededVeggies = <String>[];
-    _seedRecentFromDays(
-      recentDays,
-      seededProteins,
-      seededCarbs,
-      seededVeggies,
-    );
-
+    final previousSignature = previousDay == null
+        ? null
+        : _daySignature(previousDay);
     late DietDay candidate;
-    const maxAttempts = 5;
-    for (var attempt = 0; attempt < maxAttempts; attempt++) {
-      candidate = _buildDay(
-        dayNumber: dayNumber,
-        slots: slots,
-        pool: pool,
-        config: config,
-        rng: rng,
-        recentProteins: List<String>.of(seededProteins),
-        recentCarbs: List<String>.of(seededCarbs),
-        recentVeggies: List<String>.of(seededVeggies),
-      );
-      if (previousSignature == null ||
-          _daySignature(candidate) != previousSignature) {
-        return candidate;
-      }
+    for (var attempt = 0; attempt < 5; attempt++) {
+      final history = _History()..seed(plan.slots, recentDays);
+      candidate = _toDay(dayNumber, plan.slots, _planDay(plan, history, rng));
+      if (_daySignature(candidate) != previousSignature) return candidate;
     }
     return candidate;
   }
 
-  /// Replaces only `day.meals[mealIndex]`, keeping the rest of the day, and
-  /// picks the candidate whose day totals land closest to the targets.
-  /// Returns null when no different meal can be built.
+  /// Replaces only `day.meals[mealIndex]`, keeping the rest of the day. A
+  /// different compatible dish comes first; loose foods complete it or, when
+  /// no dish gets the day near its targets, make the meal. Returns null when
+  /// nothing different fits or the day does not match the config's slots.
   static DietDay? regenerateMeal(
     MealPlanConfig config, {
     required DietDay day,
     required int mealIndex,
     List<DietDay> recentDays = const [],
     Random? random,
+    List<Recipe>? recipes,
   }) {
     if (mealIndex < 0 || mealIndex >= day.meals.length) return null;
-    final rng = random ?? Random();
-    final slots = _slotConfigs[config.mealsPerDay] ?? _slotConfigs[5]!;
+    final slots = _slotConfigs[config.mealsPerDay];
     final current = day.meals[mealIndex];
-    if (slots.length != day.meals.length ||
+    if (slots == null ||
+        slots.length != day.meals.length ||
         slots[mealIndex].name != current.name) {
       return null;
     }
-    final pool = _filterPool(config);
-    final otherMeals = DietDay(
-      dayNumber: day.dayNumber,
-      meals: [
-        for (var i = 0; i < day.meals.length; i++)
-          if (i != mealIndex) day.meals[i],
-      ],
-    );
-    final seededProteins = <String>[];
-    final seededCarbs = <String>[];
-    final seededVeggies = <String>[];
-    _seedRecentFromDays(
-      [...recentDays, otherMeals],
-      seededProteins,
-      seededCarbs,
-      seededVeggies,
-    );
-
+    final plan = _PlanContext(config, recipes, strict: false);
+    final slot = plan.slots[mealIndex];
+    final rng = random ?? Random();
+    final otherMeals = [
+      for (var i = 0; i < day.meals.length; i++)
+        if (i != mealIndex) day.meals[i],
+    ];
+    final history = _History()
+      ..seed(slots, [
+        ...recentDays,
+        DietDay(dayNumber: day.dayNumber, meals: otherMeals),
+      ]);
+    final today = {
+      for (final meal in otherMeals)
+        for (final item in meal.items)
+          if (item.recipeId != null) item.recipeId!,
+    };
+    final fixed = _Totals.ofMeals(otherMeals);
     final currentSignature = _mealSignature(current);
-    DietDay? best;
+
+    List<_Part>? best;
     var bestError = double.infinity;
-    const attempts = 8;
-    for (var attempt = 0; attempt < attempts; attempt++) {
-      // Low variety may limit picks to foods the current meal already uses;
-      // if the seeded attempts found nothing new, retry without that history.
-      final seeded = best != null || attempt < attempts ~/ 2;
-      final candidate = _buildDay(
-        dayNumber: day.dayNumber,
-        slots: slots,
-        pool: pool,
-        config: config,
-        rng: rng,
-        recentProteins: seeded ? List<String>.of(seededProteins) : [],
-        recentCarbs: seeded ? List<String>.of(seededCarbs) : [],
-        recentVeggies: seeded ? List<String>.of(seededVeggies) : [],
-      ).meals[mealIndex];
-      if (candidate.items.isEmpty ||
-          _mealSignature(candidate) == currentSignature) {
-        continue;
-      }
-      final updated = DietDay(
-        dayNumber: day.dayNumber,
-        meals: List<Meal>.of(day.meals)..[mealIndex] = candidate,
+    var bestMeets = false;
+    void consider(List<_Part> start) {
+      _fit(start, plan.goal, fixed: fixed);
+      final parts = _finish(
+        _complete(start, plan, rng, meals: {mealIndex}, fixed: fixed),
+        plan,
+        fixed: fixed,
       );
-      final error = _relativeError(updated.totalProtein, config.targetProtein) +
-          _relativeError(updated.totalCarbs, config.targetCarbs) +
-          _relativeError(updated.totalFat, config.targetFat);
-      if (error < bestError) {
-        best = updated;
+      if (parts.isEmpty || _partsSignature(parts) == currentSignature) return;
+      final error = _error(parts, plan.goal, fixed: fixed);
+      final meets = _meets(parts, plan.config, fixed: fixed);
+      if ((meets && !bestMeets) || (meets == bestMeets && error < bestError)) {
+        best = parts;
         bestError = error;
+        bestMeets = meets;
       }
     }
-    return best;
+
+    // Whole dishes first, as in 1.0.7.
+    final currentIds = current.items.map((i) => i.recipeId).toSet();
+    final pool = plan.byType[slot.type]!
+        .where((r) => !currentIds.contains(r.id))
+        .toList();
+    if (pool.isNotEmpty) {
+      final recent = history.recipes[slot.type]!;
+      for (var attempt = 0; attempt < 8; attempt++) {
+        final recipe = _pick(
+          pool,
+          slot,
+          config,
+          recent,
+          history.uses,
+          today,
+          rng,
+        );
+        consider([
+          _Part.recipe(
+            mealIndex,
+            recipe,
+            _initialServings(recipe, slot, config),
+          ),
+        ]);
+      }
+      if (bestError > _closeEnough) {
+        for (final recipe in _candidates(
+          pool,
+          config,
+          recent,
+          history.uses,
+          today,
+        )) {
+          consider([
+            _Part.recipe(
+              mealIndex,
+              recipe,
+              _initialServings(recipe, slot, config),
+            ),
+          ]);
+        }
+      }
+    }
+    // A meal of loose foods when no dish gets the day close enough.
+    if (!bestMeets) {
+      for (var attempt = 0; attempt < 6; attempt++) {
+        final parts = _composeLoose(plan, mealIndex, history.recent(), rng);
+        if (parts.isNotEmpty) consider(parts);
+      }
+    }
+    final chosen = best;
+    if (chosen == null) return null;
+    return DietDay(
+      dayNumber: day.dayNumber,
+      meals: List<Meal>.of(day.meals)
+        ..[mealIndex] = Meal(name: current.name, items: _items(chosen)),
+    );
   }
 
-  static double _relativeError(double value, double target) {
-    if (target <= 0) return 0;
-    final delta = (value - target) / target;
-    return delta * delta;
+  static void _validateTargets(MealPlanConfig config) {
+    if (!_slotConfigs.containsKey(config.mealsPerDay) ||
+        [
+          config.targetProtein,
+          config.targetCarbs,
+          config.targetFat,
+        ].any((n) => !n.isFinite || n < 0) ||
+        config.targetCalories <= 0) {
+      throw ArgumentError('Invalid meal plan targets or duration');
+    }
   }
+
+  static String _daySignature(DietDay day) => day.meals
+      .map(
+        (m) =>
+            '${m.name}:${m.items.map((i) => i.recipeId ?? i.name).join('|')}',
+      )
+      .join('||');
 
   static String _mealSignature(Meal meal) =>
-      (meal.items.map((i) => _baseFoodName(i.name)).toList()..sort()).join('|');
+      (meal.items
+              .map((i) => i.recipeId ?? i.foodId ?? _baseFoodName(i.name))
+              .toList()
+            ..sort())
+          .join('|');
 
+  static String _partsSignature(List<_Part> parts) =>
+      (parts.map((p) => p.recipe?.id ?? p.food!.id).toList()..sort()).join('|');
+
+  /// Food name without the "(150g)" suffix and the cooking method.
   static String _baseFoodName(String itemName) {
     var name = itemName.replaceAll(RegExp(r'\s*\([^)]*\)'), '');
     for (final method in _cookingMethods) {
@@ -337,440 +375,508 @@ class MealPlanner {
     return name.trim();
   }
 
-  static void _seedRecentFromDays(
-    List<DietDay> days,
-    List<String> recentProteins,
-    List<String> recentCarbs,
-    List<String> recentVeggies,
+  static double _initialServings(
+    Recipe recipe,
+    _MealSlot slot,
+    MealPlanConfig config,
+  ) => (config.targetCalories * slot.calorieFraction / recipe.calories).clamp(
+    recipe.minServings,
+    recipe.maxServings,
+  );
+
+  // ─── One day ─────────────────────────────────────────────────
+
+  /// Dishes first; a favorite food that no compatible dish uses may join as
+  /// a loose food; then loose foods close what the dishes cannot reach.
+  static List<_Part> _planDay(_PlanContext plan, _History history, Random rng) {
+    var parts = _bestBase(plan, history, rng);
+    if (plan.favoriteExtras.isNotEmpty) {
+      parts = _withFavorite(parts, plan, history, rng);
+    }
+    return _closeGap(parts, plan, history, rng);
+  }
+
+  /// Explore different combinations of *complete dishes* for one day.
+  /// Randomness affects recipe choice, never ingredient compatibility. A
+  /// meal without any compatible dish is made of loose foods.
+  static List<_Part> _bestBase(
+    _PlanContext plan,
+    _History history,
+    Random rng,
   ) {
-    for (final day in days) {
-      for (final meal in day.meals) {
-        for (final item in meal.items) {
-          final food = foodByName[_baseFoodName(item.name)];
-          if (food == null) continue;
-          switch (food.category) {
-            case FoodCategory.protein:
-              recentProteins.insert(0, food.name);
-            case FoodCategory.carb:
-              recentCarbs.insert(0, food.name);
-            case FoodCategory.vegetable:
-              recentVeggies.insert(0, food.name);
-            default:
-              break;
+    List<_Part>? best;
+    var bestError = double.infinity;
+    for (var attempt = 0; attempt < 40; attempt++) {
+      final parts = <_Part>[];
+      final recent = history.recent();
+      final today = <String>{};
+      for (var i = 0; i < plan.slots.length; i++) {
+        final slot = plan.slots[i];
+        final pool = plan.byType[slot.type]!;
+        if (pool.isEmpty) {
+          parts.addAll(_composeLoose(plan, i, recent, rng));
+          continue;
+        }
+        final recipe = _pick(
+          pool,
+          slot,
+          plan.config,
+          history.recipes[slot.type]!,
+          history.uses,
+          today,
+          rng,
+        );
+        today.add(recipe.id);
+        parts.add(
+          _Part.recipe(i, recipe, _initialServings(recipe, slot, plan.config)),
+        );
+      }
+      _fit(parts, plan.goal);
+      final error = _error(parts, plan.goal);
+      if (error < bestError) {
+        best = parts;
+        bestError = error;
+      }
+    }
+    _improveDay(best!, plan, history, bestError);
+    return best;
+  }
+
+  /// Adds the least used favorite that no compatible dish contains, in the
+  /// meal where it fits best by master's rules.
+  static List<_Part> _withFavorite(
+    List<_Part> parts,
+    _PlanContext plan,
+    _History history,
+    Random rng,
+  ) {
+    final options = plan.favoriteExtras;
+    final fewest = options.map((f) => history.looseUses[f.id] ?? 0).reduce(min);
+    final least = options
+        .where((f) => (history.looseUses[f.id] ?? 0) == fewest)
+        .toList();
+    final food = least[rng.nextInt(least.length)];
+    List<_Part>? best;
+    var bestError = double.infinity;
+    for (var i = 0; i < plan.slots.length; i++) {
+      final meal = parts.where((p) => p.meal == i).toList();
+      if (meal.any((p) => p.contains(food)) ||
+          !_canSupplement(food, plan.slots[i].loose, plan.foods, meal)) {
+        continue;
+      }
+      final trial = [
+        for (final p in parts) p.copy(),
+        // At least half a serving, so that the favorite is really there.
+        _foodPart(
+          i,
+          food,
+          food.defaultServingG,
+          plan.slots[i].loose,
+          rng: rng,
+          atLeast: food.defaultServingG / 2,
+        ),
+      ];
+      _fit(trial, plan.goal);
+      final error = _error(trial, plan.goal);
+      if (error < bestError) {
+        best = trial;
+        bestError = error;
+      }
+    }
+    return best ?? parts;
+  }
+
+  /// Loose foods close the gap the dishes leave. If that is not enough, the
+  /// dishes that keep the day off target become loose-food meals, one at a
+  /// time, until the day meets its targets.
+  static List<_Part> _closeGap(
+    List<_Part> base,
+    _PlanContext plan,
+    _History history,
+    Random rng,
+  ) {
+    var current = _complete(base, plan, rng);
+    var best = _finish(current, plan);
+    if (_meets(best, plan.config)) return best;
+    var bestError = _error(best, plan.goal);
+    while (true) {
+      final dishMeals = {
+        for (final p in current)
+          if (p.recipe != null) p.meal,
+      };
+      if (dishMeals.isEmpty) break;
+      List<_Part>? roundBest;
+      var roundError = double.infinity;
+      for (final meal in dishMeals) {
+        final kept = [
+          for (final p in current)
+            if (p.meal != meal || p.recipe == null) p.copy(),
+        ];
+        final added = _composeLoose(
+          plan,
+          meal,
+          history.recent(),
+          rng,
+        ).where((p) => !kept.any((k) => k.meal == meal && k.contains(p.food!)));
+        final trial = [...kept, ...added];
+        _fit(trial, plan.goal);
+        final completed = _complete(trial, plan, rng);
+        final error = _error(completed, plan.goal);
+        if (error < roundError) {
+          roundBest = completed;
+          roundError = error;
+        }
+      }
+      current = roundBest!;
+      final finished = _finish(current, plan);
+      if (_meets(finished, plan.config)) return finished;
+      final error = _error(finished, plan.goal);
+      if (error < bestError) {
+        best = finished;
+        bestError = error;
+      }
+    }
+    // Last resort for targets far from any usual meal (say 80 % of the
+    // calories from protein): the side foods of loose meals (cereal at
+    // lunch, vegetables, oil, the fruit next to a cereal) may drop out.
+    // Meals may also stray further from their share of the day.
+    if (current.any((p) => p.side)) {
+      final goal = plan.goal.relaxed(_shareWeight / 10);
+      final relaxed = [for (final p in current) p.relaxed()];
+      _fit(relaxed, goal);
+      final finished = _finish(
+        _complete(relaxed, plan, rng, goal: goal),
+        plan,
+        goal: goal,
+      );
+      if (_meets(finished, plan.config) ||
+          _error(finished, plan.goal) < bestError) {
+        best = finished;
+      }
+    }
+    return best;
+  }
+
+  /// Adds loose foods one at a time where they lower the error most, as
+  /// master did: at most two per meal, only foods that suit the meal.
+  static List<_Part> _complete(
+    List<_Part> parts,
+    _PlanContext plan,
+    Random rng, {
+    Set<int>? meals,
+    _Totals fixed = _Totals.zero,
+    _Goal? goal,
+  }) {
+    goal ??= plan.goal;
+    var current = [for (final p in parts) p.copy()];
+    _fit(current, goal, fixed: fixed);
+    var error = _error(current, goal, fixed: fixed);
+    final added = <int, int>{};
+    for (var round = 0; round < 8; round++) {
+      if (_meetsContinuous(current, plan.config, fixed)) break;
+      final totals = _Totals.ofParts(current, fixed).values;
+      final mealKcal = _mealCalories(current, goal);
+      final scored = <(double, _Part)>[];
+      for (var meal = 0; meal < plan.slots.length; meal++) {
+        if (meals != null && !meals.contains(meal)) continue;
+        if ((added[meal] ?? 0) >= 2) continue;
+        final kind = plan.slots[meal].loose;
+        final inMeal = current.where((p) => p.meal == meal).toList();
+        for (final food in plan.foods) {
+          if (inMeal.any((p) => p.contains(food)) ||
+              !_canSupplement(food, kind, plan.foods, inMeal)) {
+            continue;
+          }
+          final part = _foodPart(meal, food, 0, kind, optional: true);
+          scored.add((_quickGain(part, totals, mealKcal, goal), part));
+        }
+      }
+      if (scored.isEmpty) break;
+      scored.sort((a, b) => b.$1.compareTo(a.$1));
+      List<_Part>? bestTrial;
+      var bestTrialError = error;
+      for (final (_, part) in scored.take(10)) {
+        final trial = [for (final p in current) p.copy(), part.copy()];
+        _fit(trial, goal, fixed: fixed);
+        final trialError = _error(trial, goal, fixed: fixed);
+        if (trialError < bestTrialError - 1e-9 && trial.last.amount > 0) {
+          bestTrial = trial;
+          bestTrialError = trialError;
+        }
+      }
+      if (bestTrial == null) break;
+      final meal = bestTrial.last.meal;
+      bestTrial.last.method = _methodFor(
+        bestTrial.last.food!,
+        plan.slots[meal].loose,
+        rng,
+      );
+      added[meal] = (added[meal] ?? 0) + 1;
+      current = bestTrial;
+      error = bestTrialError;
+    }
+    return current;
+  }
+
+  /// Error drop from adding [part] at its best amount, the rest unchanged.
+  static double _quickGain(
+    _Part part,
+    List<double> totals,
+    List<double> mealKcal,
+    _Goal goal,
+  ) {
+    var slope = 0.0;
+    var curvature = 0.0;
+    for (var k = 0; k < 4; k++) {
+      slope += goal.factors[k] * (totals[k] - goal.targets[k]) * part.unit[k];
+      curvature += goal.factors[k] * part.unit[k] * part.unit[k];
+    }
+    final kcal = part.unit[3];
+    slope +=
+        goal.shareFactor *
+        (mealKcal[part.meal] - goal.mealTargets[part.meal]) *
+        kcal;
+    curvature += goal.shareFactor * kcal * kcal;
+    if (curvature <= 0) return 0;
+    final amount = part.bound(-slope / curvature);
+    return -(2 * amount * slope + amount * amount * curvature);
+  }
+
+  /// Rounds loose foods to 5 g steps, refits the dishes and nudges each
+  /// food by one step while that lowers the error.
+  static List<_Part> _finish(
+    List<_Part> parts,
+    _PlanContext plan, {
+    _Totals fixed = _Totals.zero,
+    _Goal? goal,
+  }) {
+    final g = goal ?? plan.goal;
+    final out = [for (final p in parts) p.copy()];
+    for (final p in out) {
+      if (p.food != null) p.amount = p.roundedAmount(p.amount);
+    }
+    _fit(out, g, fixed: fixed, dishesOnly: true);
+    for (var pass = 0; pass < 4; pass++) {
+      var improved = false;
+      for (final p in out) {
+        if (p.food == null || p.amount == 0) continue;
+        var bestAmount = p.amount;
+        var bestError = _error(out, g, fixed: fixed);
+        final original = p.amount;
+        for (final next in [original - _foodStep, original + _foodStep]) {
+          final candidate = p.roundedAmount(next);
+          if (candidate == original) continue;
+          p.amount = candidate;
+          final error = _error(out, g, fixed: fixed);
+          if (error < bestError - 1e-12) {
+            bestError = error;
+            bestAmount = candidate;
           }
         }
+        p.amount = bestAmount;
+        if (bestAmount != original) improved = true;
       }
+      _fit(out, g, fixed: fixed, dishesOnly: true);
+      if (!improved) break;
     }
+    out.removeWhere((p) => p.amount <= 0);
+    return out;
   }
 
-  static List<FoodItem> _filterPool(MealPlanConfig config) {
-    return foodDatabase.where((food) {
-      if (food.allergenTags.any((tag) => config.allergies.contains(tag))) {
-        if (!config.allergyExceptions.contains(food.name)) return false;
-      }
-      if (config.disliked.contains(food.name)) return false;
-      return true;
-    }).toList();
-  }
+  // ─── Loose-food meals (master) ───────────────────────────────
 
-  static DietDay _buildDay({
-    required int dayNumber,
-    required List<_MealSlot> slots,
-    required List<FoodItem> pool,
-    required MealPlanConfig config,
-    required Random rng,
-    required List<String> recentProteins,
-    required List<String> recentCarbs,
-    required List<String> recentVeggies,
-  }) {
-    final proteins = pool.where((f) => f.category == FoodCategory.protein).toList();
-    final carbs = pool.where((f) => f.category == FoodCategory.carb).toList();
-    final fats = pool.where((f) => f.category == FoodCategory.fat).toList();
-    final veggies = pool.where((f) => f.category == FoodCategory.vegetable).toList();
-    final fruits = pool.where((f) => f.category == FoodCategory.fruit).toList();
-    final dairy = pool.where((f) => f.category == FoodCategory.dairy).toList();
-
-    final portionsByMeal = <List<_Portion>>[];
-
-    for (final slot in slots) {
-      final selections = <(FoodItem, double)>[];
-
-      switch (slot.type) {
-        case _MealType.breakfast:
-          _composeBreakfast(
-            selections, proteins, carbs, fats, fruits, dairy,
-            config, rng, recentCarbs,
-          );
-        case _MealType.snack:
-          _composeSnack(selections, fats, fruits, dairy, config, rng);
-        case _MealType.mainMeal:
-          _composeMainMeal(
-            selections, proteins, carbs, fats, veggies,
-            config, rng, recentProteins, recentCarbs, recentVeggies,
-          );
-        case _MealType.lightDinner:
-          _composeLightDinner(
-            selections, proteins, carbs, fats, veggies,
-            config, rng, recentProteins, recentVeggies,
-          );
-      }
-
-      portionsByMeal.add(_initialPortions(
-        selections, config.targetCalories * slot.calorieFraction, slot.type,
-      ));
-    }
-
-    _fitDailyTargets(portionsByMeal, slots, pool, config);
-    final meals = [
-      for (var i = 0; i < slots.length; i++)
-        Meal(
-          name: slots[i].name,
-          items: [
-            for (final portion in portionsByMeal[i])
-              if (portion.steps > 0) _makeItem(portion, slots[i].type, rng),
-          ],
-        ),
-    ];
-    return DietDay(dayNumber: dayNumber, meals: meals);
-  }
-
-  static String _daySignature(DietDay day) {
-    return day.meals
-        .map((m) => '${m.name}:${m.items.map((i) => i.name).join('|')}')
-        .join('||');
-  }
-
-  // ─── Composición por tipo de comida ──────────────────────────
-
-  static void _composeBreakfast(
-    List<(FoodItem, double)> selections,
-    List<FoodItem> proteins, List<FoodItem> carbs,
-    List<FoodItem> fats, List<FoodItem> fruits, List<FoodItem> dairy,
-    MealPlanConfig config, Random rng, List<String> recentCarbs,
+  /// A meal of loose foods by master's rules, sized to the slot's share of
+  /// the day. Empty when the foods left cannot make that kind of meal.
+  static List<_Part> _composeLoose(
+    _PlanContext plan,
+    int meal,
+    _Recent recent,
+    Random rng,
   ) {
-    // Un solo cereal de desayuno. Si no queda ninguno apto (alergias o
-    // descartes), no se pone arroz ni quinoa: los hidratos salen de la fruta.
-    final bkCarbs = carbs.where((f) => _breakfastCarbs.contains(f.name)).toList();
-    if (bkCarbs.isNotEmpty) {
-      selections.add((_pick(bkCarbs, config.favorites, recentCarbs, config.varietyLevel, rng), 0));
-    }
-
-    // Proteína de desayuno
-    final bkProts = proteins.where((f) => _breakfastProteins.contains(f.name)).toList();
-    if (bkProts.isNotEmpty) {
-      selections.add((_pick(bkProts, config.favorites, [], config.varietyLevel, rng), 0));
-    } else if (proteins.isNotEmpty) {
-      selections.add((_pick(proteins, config.favorites, [], config.varietyLevel, rng), 0));
-    }
-
-    // Fruta o lácteo (sin cereal, siempre fruta)
-    if (dairy.isNotEmpty && rng.nextBool()) {
-      selections.add((_pick(dairy, config.favorites, [], config.varietyLevel, rng), 0));
-      if (bkCarbs.isEmpty && fruits.isNotEmpty) {
-        selections.add((_pick(fruits, config.favorites, [], config.varietyLevel, rng), 0));
-      }
-    } else if (fruits.isNotEmpty) {
-      selections.add((_pick(fruits, config.favorites, [], config.varietyLevel, rng), 0));
-    }
-
-    // Rellenar defaultServingG
-    for (int i = 0; i < selections.length; i++) {
-      selections[i] = (selections[i].$1, selections[i].$1.defaultServingG);
-    }
-  }
-
-  static void _composeSnack(
-    List<(FoodItem, double)> selections,
-    List<FoodItem> fats, List<FoodItem> fruits, List<FoodItem> dairy,
-    MealPlanConfig config, Random rng,
-  ) {
-    // Un snack: fruta, grasa o lácteo
-    final options = <List<FoodItem>>[
-      if (fruits.isNotEmpty) fruits,
-      if (fats.isNotEmpty) fats,
-      if (dairy.isNotEmpty) dairy,
-    ];
-    if (options.isNotEmpty) {
-      final chosen = options[rng.nextInt(options.length)];
-      selections.add((_pick(chosen, config.favorites, [], config.varietyLevel, rng), 0));
-    }
-
-    for (int i = 0; i < selections.length; i++) {
-      selections[i] = (selections[i].$1, selections[i].$1.defaultServingG);
-    }
-  }
-
-  static void _composeMainMeal(
-    List<(FoodItem, double)> selections,
-    List<FoodItem> proteins, List<FoodItem> carbs,
-    List<FoodItem> fats, List<FoodItem> veggies,
-    MealPlanConfig config, Random rng,
-    List<String> recentP, List<String> recentC, List<String> recentV,
-  ) {
-    if (proteins.isNotEmpty) {
-      selections.add((_pick(proteins, config.favorites, recentP, config.varietyLevel, rng), 0));
-    }
-    if (carbs.isNotEmpty) {
-      selections.add((_pick(carbs, config.favorites, recentC, config.varietyLevel, rng), 0));
-    }
-    if (veggies.isNotEmpty) {
-      selections.add((_pick(veggies, config.favorites, recentV, config.varietyLevel, rng), 0));
-    }
-    if (fats.isNotEmpty) {
-      // Aceite de oliva como grasa de cocción preferida
+    final slot = plan.slots[meal];
+    final config = plan.config;
+    List<FoodItem> of(FoodCategory c) => plan.byCategory[c] ?? const [];
+    final proteins = of(FoodCategory.protein);
+    final carbs = of(FoodCategory.carb);
+    final fats = of(FoodCategory.fat);
+    final veggies = of(FoodCategory.vegetable);
+    final fruits = of(FoodCategory.fruit);
+    final dairy = of(FoodCategory.dairy);
+    FoodItem pick(List<FoodItem> pool, List<String> used) =>
+        _pickFood(pool, config.favorites, used, config.varietyLevel, rng);
+    FoodItem cookingFat() {
       final olive = fats.where((f) => f.name == 'Aceite de oliva').toList();
-      selections.add((olive.isNotEmpty ? olive.first : fats[rng.nextInt(fats.length)], 0));
+      return olive.isNotEmpty ? olive.first : fats[rng.nextInt(fats.length)];
     }
 
-    for (int i = 0; i < selections.length; i++) {
-      selections[i] = (selections[i].$1, selections[i].$1.defaultServingG);
-    }
-  }
+    final picks = <(FoodItem, double, bool)>[];
+    void add(FoodItem food, {double servings = 1, bool side = false}) =>
+        picks.add((food, food.defaultServingG * servings, side));
 
-  static void _composeLightDinner(
-    List<(FoodItem, double)> selections,
-    List<FoodItem> proteins, List<FoodItem> carbs,
-    List<FoodItem> fats, List<FoodItem> veggies,
-    MealPlanConfig config, Random rng,
-    List<String> recentP, List<String> recentV,
-  ) {
-    if (proteins.isNotEmpty) {
-      selections.add((_pick(proteins, config.favorites, recentP, config.varietyLevel, rng), 0));
-    }
-    if (veggies.isNotEmpty) {
-      selections.add((_pick(veggies, config.favorites, recentV, config.varietyLevel, rng), 0));
-      // Segunda verdura para cenas
-      if (veggies.length > 1) {
-        final first = selections.last.$1.name;
-        final others = veggies.where((f) => f.name != first).toList();
-        if (others.isNotEmpty) {
-          selections.add((_pick(others, config.favorites, [], config.varietyLevel, rng), 0));
+    switch (slot.loose) {
+      case _LooseKind.breakfast:
+        // Un solo cereal de desayuno. Si no queda ninguno apto (alergias o
+        // descartes), no se pone arroz ni quinoa: los hidratos salen de la
+        // fruta.
+        final cereals = carbs
+            .where((f) => _breakfastCarbs.contains(f.name))
+            .toList();
+        if (cereals.isNotEmpty) add(pick(cereals, recent.carbs));
+        final breakfastProteins = proteins
+            .where((f) => _breakfastProteins.contains(f.name))
+            .toList();
+        if (breakfastProteins.isNotEmpty) {
+          add(pick(breakfastProteins, []));
+        } else if (proteins.isNotEmpty) {
+          add(pick(proteins, []));
         }
-      }
-    }
-    // Carb ligero (porción reducida)
-    if (carbs.isNotEmpty) {
-      selections.add((_pick(carbs, config.favorites, [], config.varietyLevel, rng), 0));
-    }
-    if (fats.isNotEmpty) {
-      final olive = fats.where((f) => f.name == 'Aceite de oliva').toList();
-      selections.add((olive.isNotEmpty ? olive.first : fats[rng.nextInt(fats.length)], 0));
+        // Fruta o lácteo (sin cereal, siempre fruta)
+        if (dairy.isNotEmpty && rng.nextBool()) {
+          add(pick(dairy, []), side: true);
+          if (cereals.isEmpty && fruits.isNotEmpty) add(pick(fruits, []));
+        } else if (fruits.isNotEmpty) {
+          add(pick(fruits, []), side: cereals.isNotEmpty);
+        }
+      case _LooseKind.snack:
+        // Un snack: fruta, grasa o lácteo. Each snack food stays within one
+        // serving, so while the servings fall short of the snack's calorie
+        // budget a food of another kind joins it (fruit and yogurt, then
+        // nuts).
+        final options = [
+          if (fruits.isNotEmpty) fruits,
+          if (fats.isNotEmpty) fats,
+          if (dairy.isNotEmpty) dairy,
+        ];
+        final minKcal =
+            config.targetCalories * slot.calorieFraction * _mealBudget.$1;
+        var kcal = 0.0;
+        while (options.isNotEmpty && kcal < minKcal) {
+          final food = pick(options.removeAt(rng.nextInt(options.length)), []);
+          add(food);
+          kcal += food.caloriesForGrams(food.defaultServingG);
+        }
+      case _LooseKind.mainMeal:
+        final protein = proteins.isNotEmpty;
+        if (protein) add(pick(proteins, recent.proteins));
+        if (carbs.isNotEmpty) add(pick(carbs, recent.carbs), side: protein);
+        if (veggies.isNotEmpty) {
+          add(pick(veggies, recent.veggies), side: protein);
+        }
+        // Aceite de oliva como grasa de cocción preferida
+        if (fats.isNotEmpty) add(cookingFat(), side: protein);
+      case _LooseKind.lightDinner:
+        final protein = proteins.isNotEmpty;
+        if (protein) add(pick(proteins, recent.proteins));
+        if (veggies.isNotEmpty) {
+          final first = pick(veggies, recent.veggies);
+          add(first, side: protein);
+          // Segunda verdura para cenas
+          final others = veggies.where((f) => f != first).toList();
+          if (others.isNotEmpty) add(pick(others, []), side: protein);
+        }
+        // Carb ligero (porción reducida)
+        if (carbs.isNotEmpty) {
+          add(pick(carbs, []), servings: 0.6, side: protein);
+        }
+        if (fats.isNotEmpty) add(cookingFat(), side: protein);
     }
 
-    for (int i = 0; i < selections.length; i++) {
-      final food = selections[i].$1;
-      final serving = food.category == FoodCategory.carb
-          ? food.defaultServingG * 0.6 // Menos carbs en la cena
-          : food.defaultServingG;
-      selections[i] = (food, serving);
-    }
-  }
-
-  // ─── Escalado de porciones ───────────────────────────────────
-
-  static List<_Portion> _initialPortions(
-    List<(FoodItem, double)> selections,
-    double targetCal,
-    _MealType type,
-  ) {
-    final currentCal = selections.fold(
-        0.0, (s, e) => s + e.$1.caloriesForGrams(e.$2));
-    final scale = (targetCal / max(currentCal, 1.0)).clamp(0.3, 3.0);
+    final target = config.targetCalories * slot.calorieFraction;
+    final initial = picks.fold(0.0, (s, e) => s + e.$1.caloriesForGrams(e.$2));
+    final scale = (target / max(initial, 1.0)).clamp(0.3, 3.0);
     return [
-      for (final (food, grams) in selections)
-        _portionFor(food, grams * scale, type),
+      for (final (food, grams, side) in picks)
+        _foodPart(meal, food, grams * scale, slot.loose, rng: rng, side: side),
     ];
   }
 
-  static _Portion _portionFor(
+  /// A loose food with master's portion limits: 5–60 g of a fat, 20–350 g of
+  /// a protein, 20–250 g of anything else. In a breakfast the cereal stays
+  /// within 2.5 servings and the protein is at least half a serving (and
+  /// one piece). A snack food stays within one serving.
+  static _Part _foodPart(
+    int meal,
     FoodItem food,
     double grams,
-    _MealType type, {
+    _LooseKind kind, {
+    Random? rng,
     bool optional = false,
+    bool side = false,
+    double atLeast = 0,
   }) {
-    if (type == _MealType.snack && optional) {
-      return _Portion(food, grams, optional: true, maxGrams: food.defaultServingG);
+    var low = max(atLeast, food.category == FoodCategory.fat ? 5.0 : 20.0);
+    var high = switch (food.category) {
+      FoodCategory.fat => 60.0,
+      FoodCategory.protein => 350.0,
+      _ => 250.0,
+    };
+    if (kind == _LooseKind.snack) {
+      high = min(high, food.defaultServingG);
     }
-    if (type != _MealType.breakfast) {
-      return _Portion(food, grams, optional: optional);
-    }
-    return switch (food.category) {
-      FoodCategory.carb => _Portion(
-          food, grams, optional: optional,
-          maxGrams: food.defaultServingG * _breakfastCarbMaxServings,
-        ),
-      FoodCategory.protein => _Portion(
-          food, grams, optional: optional,
-          minGrams: max(
+    if (kind == _LooseKind.breakfast) {
+      if (food.category == FoodCategory.carb) {
+        high = min(high, food.defaultServingG * _breakfastCarbMaxServings);
+      } else if (food.category == FoodCategory.protein) {
+        low = max(
+          low,
+          max(
             food.defaultServingG * _breakfastProteinMinServings,
             food.gramsPerUnit ?? 0,
           ),
-        ),
-      _ => _Portion(food, grams, optional: optional),
-    };
-  }
-
-  static MealItem _makeItem(_Portion portion, _MealType type, Random rng) {
-    final food = portion.food;
-    final grams = portion.grams;
-    return MealItem(
-      _formatItemName(food, grams, type, rng),
-      food.carbsForGrams(grams),
-      food.proteinForGrams(grams),
-      food.fatForGrams(grams),
-      food.caloriesForGrams(grams),
-      grams: grams,
+        );
+      }
+    }
+    low = (low / _foodStep).ceil() * _foodStep;
+    high = max(_foodStep, (high / _foodStep).floor() * _foodStep);
+    if (low > high) low = high;
+    final part = _Part.food(
+      meal,
+      food,
+      low: low,
+      high: high,
+      optional: optional,
+      side: side,
+      method: rng == null ? null : _methodFor(food, kind, rng),
     );
+    part.amount = optional && grams == 0 ? 0 : part.bound(grams);
+    return part;
   }
 
-  static String _formatItemName(
-      FoodItem food, double grams, _MealType type, Random rng) {
-    final g = grams.round();
-    // Añadir método de cocción a proteínas y verduras en comidas principales
-    if ((type == _MealType.mainMeal || type == _MealType.lightDinner) &&
+  /// Proteins and vegetables of lunch and dinner get a cooking method.
+  static String? _methodFor(FoodItem food, _LooseKind kind, Random rng) {
+    final cooked =
+        (kind == _LooseKind.mainMeal || kind == _LooseKind.lightDinner) &&
         (food.category == FoodCategory.protein ||
-            food.category == FoodCategory.vegetable)) {
-      final method = _cookingMethods[rng.nextInt(_cookingMethods.length)];
-      return '${food.name} $method (${g}g)';
-    }
-    return '${food.name} (${g}g)';
-  }
-
-  static void _fitDailyTargets(
-    List<List<_Portion>> meals,
-    List<_MealSlot> slots,
-    List<FoodItem> pool,
-    MealPlanConfig config,
-  ) {
-    // Use energy-equivalent macro errors, with a lower weight for database kcal.
-    final remaining = [
-      config.targetProtein * 4,
-      config.targetCarbs * 4,
-      config.targetFat * 9,
-      config.targetCalories * _Portion.calorieWeight,
-      for (final _ in meals) 0.0,
-    ];
-    final budgets = [
-      for (var i = 0; i < meals.length; i++)
-        _mealBudget(i, meals[i], slots[i], config.targetCalories),
-    ];
-    for (var i = 0; i < meals.length; i++) {
-      for (final portion in meals[i]) {
-        portion.budget = budgets[i];
-      }
-    }
-    final portions = meals.expand((meal) => meal).toList();
-    for (final portion in portions) {
-      _subtractSteps(remaining, portion, portion.steps);
-    }
-    _fitPortions(portions, remaining);
-
-    // One extra per meal can address a deficit or displace a source of excess.
-    final availableMeals = List.generate(meals.length, (i) => i);
-    while (availableMeals.isNotEmpty &&
-        (remaining[0].abs() > 20 ||
-            remaining[1].abs() > 20 ||
-            remaining[2].abs() > 45)) {
-      final hasExcess = remaining[0] < -20 ||
-          remaining[1] < -20 ||
-          remaining[2] < -45;
-      final originalSteps = [for (final portion in portions) portion.steps];
-      _Portion? best;
-      var bestSteps = 0;
-      var bestMeal = -1;
-      var bestGain = 0.0;
-      List<int>? bestAdjustedSteps;
-      availableMeals.sort((a, b) {
-        final aGap = config.targetCalories * slots[a].calorieFraction -
-            remaining[budgets[a].index];
-        final bGap = config.targetCalories * slots[b].calorieFraction -
-            remaining[budgets[b].index];
-        final byGap = bGap.compareTo(aGap);
-        return byGap == 0 ? a.compareTo(b) : byGap;
-      });
-      for (final food in pool) {
-        for (final meal in availableMeals) {
-          final type = slots[meal].type;
-          if (!_canSupplement(food, type, pool, meals[meal]) ||
-              meals[meal].any((portion) => portion.food == food)) {
-            continue;
-          }
-          final candidate = _portionFor(food, 0, type, optional: true)
-            ..budget = budgets[meal];
-          final maxSteps = _mealStepLimits(candidate, remaining).$2;
-          if (maxSteps < candidate.minServingSteps) continue;
-          final trial = [...remaining];
-          if (hasExcess) {
-            candidate.steps = (food.defaultServingG / _Portion.stepGrams)
-                .round()
-                .clamp(candidate.minServingSteps, maxSteps);
-          } else {
-            candidate.steps = _bestChange(candidate, remaining);
-          }
-          _subtractSteps(trial, candidate, candidate.steps);
-          if (hasExcess) {
-            _fitPortions([...portions, candidate], trial, maxPasses: 16);
-          }
-          final gain = _squaredError(remaining) - _squaredError(trial);
-          final winsTie = best?.food != food && config.favorites.contains(food.name);
-          if (candidate.steps > 0 && gain > 0 &&
-              (gain > bestGain || gain == bestGain && winsTie)) {
-            best = candidate;
-            bestSteps = candidate.steps;
-            bestMeal = meal;
-            bestGain = gain;
-            if (hasExcess) {
-              bestAdjustedSteps = [for (final portion in portions) portion.steps];
-            }
-          }
-          if (hasExcess) {
-            for (var i = 0; i < portions.length; i++) {
-              portions[i].steps = originalSteps[i];
-            }
-          }
-        }
-      }
-      if (best == null) break;
-      if (bestAdjustedSteps != null) {
-        for (var i = 0; i < portions.length; i++) {
-          final portion = portions[i];
-          _subtractSteps(remaining, portion, bestAdjustedSteps[i] - portion.steps);
-          portion.steps = bestAdjustedSteps[i];
-        }
-      }
-      best.steps = bestSteps;
-      _subtractSteps(remaining, best, bestSteps);
-      meals[bestMeal].add(best);
-      availableMeals.remove(bestMeal);
-      portions.add(best);
-      _fitPortions(portions, remaining);
-    }
+            food.category == FoodCategory.vegetable);
+    return cooked ? _cookingMethods[rng.nextInt(_cookingMethods.length)] : null;
   }
 
   static bool _canSupplement(
     FoodItem food,
-    _MealType type,
+    _LooseKind kind,
     List<FoodItem> pool,
-    List<_Portion> meal,
+    List<_Part> meal,
   ) {
     final category = food.category;
-    switch (type) {
-      case _MealType.breakfast:
+    switch (kind) {
+      case _LooseKind.breakfast:
         return switch (category) {
-          FoodCategory.protein => _breakfastProteins.contains(food.name) ||
-              !pool.any((food) => _breakfastProteins.contains(food.name)),
+          FoodCategory.protein =>
+            _breakfastProteins.contains(food.name) ||
+                !pool.any((f) => _breakfastProteins.contains(f.name)),
           // Nunca dos cereales en el desayuno, ni arroz o quinoa.
-          FoodCategory.carb => _breakfastCarbs.contains(food.name) &&
-              !meal.any((portion) => portion.food.category == FoodCategory.carb),
+          FoodCategory.carb =>
+            _breakfastCarbs.contains(food.name) &&
+                !meal.any((p) => p.has(FoodCategory.carb)),
           FoodCategory.fruit || FoodCategory.dairy => true,
           _ => false,
         };
-      case _MealType.snack:
+      case _LooseKind.snack:
         return category == FoodCategory.fruit ||
             category == FoodCategory.dairy ||
             category == FoodCategory.fat;
-      case _MealType.mainMeal:
-      case _MealType.lightDinner:
+      case _LooseKind.mainMeal:
+      case _LooseKind.lightDinner:
         return category == FoodCategory.protein ||
             category == FoodCategory.carb ||
             category == FoodCategory.vegetable ||
@@ -778,87 +884,268 @@ class MealPlanner {
     }
   }
 
-  static double _squaredError(List<double> remaining) =>
-      remaining.take(4).fold(0.0, (sum, value) => sum + value * value);
+  // ─── Fitting ─────────────────────────────────────────────────
 
-  static _MealBudget _mealBudget(
-    int index,
-    List<_Portion> portions,
-    _MealSlot slot,
-    int dailyCalories,
-  ) {
-    final target = dailyCalories * slot.calorieFraction;
-    final initial = portions.fold(
-      0.0, (sum, portion) => sum + portion.steps * portion.caloriesPerStep,
-    );
-    final oilOnlySnack = slot.type == _MealType.snack &&
-        portions.every((portion) =>
-            portion.food.category == FoodCategory.fat &&
-            portion.food.defaultUnit == 'ml');
-    return (
-      index: 4 + index,
-      minCalories: oilOnlySnack ? 0.0 : min(initial, 0.65 * target),
-      maxCalories: max(initial, 1.35 * target),
-    );
-  }
-
-  static (int, int) _mealStepLimits(_Portion portion, List<double> remaining) {
-    final budget = portion.budget;
-    final calorieStep = portion.caloriesPerStep;
-    if (calorieStep <= 0) return (0, portion.maxSteps);
-    final otherCalories = remaining[budget.index] - portion.steps * calorieStep;
-    final lower = ((budget.minCalories - otherCalories) / calorieStep - 1e-9).ceil();
-    final upper = ((budget.maxCalories - otherCalories) / calorieStep + 1e-9).floor();
-    return (max(0, lower), min(portion.maxSteps, upper));
-  }
-
-  static void _fitPortions(
-    List<_Portion> portions,
-    List<double> remaining, {
-    int maxPasses = 60,
+  /// Projected coordinate descent on the same weighted error as [_error],
+  /// which is quadratic in each amount: dish servings keep the recipe's
+  /// proportions, loose foods move in grams. [fixed] holds meals of the day
+  /// that are not resized.
+  static void _fit(
+    List<_Part> parts,
+    _Goal goal, {
+    _Totals fixed = _Totals.zero,
+    bool dishesOnly = false,
   }) {
-    for (var pass = 0; pass < maxPasses; pass++) {
-      var changed = false;
-      for (final portion in portions) {
-        final change = _bestChange(portion, remaining);
-        if (change == 0) continue;
-        portion.steps += change;
-        _subtractSteps(remaining, portion, change);
-        changed = true;
+    final totals = _Totals.ofParts(parts, fixed).values;
+    final mealKcal = _mealCalories(parts, goal);
+    // Master's calorie budget (65–135 % of the slot's share) holds for
+    // meals made only of loose foods; dishes have their serving limits.
+    final budgeted = goal.budgets
+        ? {for (final p in parts) p.meal}.difference({
+            for (final p in parts)
+              if (p.recipe != null) p.meal,
+          })
+        : const <int>{};
+    for (var sweep = 0; sweep < 80; sweep++) {
+      var moved = 0.0;
+      for (final part in parts) {
+        if (dishesOnly && part.recipe == null) continue;
+        var slope = 0.0;
+        var curvature = 0.0;
+        for (var k = 0; k < 4; k++) {
+          slope +=
+              goal.factors[k] * (totals[k] - goal.targets[k]) * part.unit[k];
+          curvature += goal.factors[k] * part.unit[k] * part.unit[k];
+        }
+        // Keep each meal near its slot's share of the day (a snack stays a
+        // snack), as a softer goal than the daily totals.
+        final kcal = part.unit[3];
+        slope +=
+            goal.shareFactor *
+            (mealKcal[part.meal] - goal.mealTargets[part.meal]) *
+            kcal;
+        curvature += goal.shareFactor * kcal * kcal;
+        if (curvature <= 0) continue;
+        final ideal = part.amount - slope / curvature;
+        final next = budgeted.contains(part.meal) && kcal > 0
+            ? part.boundInMeal(
+                ideal,
+                others: mealKcal[part.meal] - kcal * part.amount,
+                minKcal: goal.mealTargets[part.meal] * _mealBudget.$1,
+                maxKcal: goal.mealTargets[part.meal] * _mealBudget.$2,
+              )
+            : part.bound(ideal);
+        final delta = next - part.amount;
+        if (delta == 0) continue;
+        for (var k = 0; k < 4; k++) {
+          totals[k] += part.unit[k] * delta;
+        }
+        mealKcal[part.meal] += kcal * delta;
+        part.amount = next;
+        moved = max(moved, (delta * kcal).abs());
       }
-      if (!changed) break;
+      if (moved < 0.05) break;
     }
   }
 
-  static int _bestChange(_Portion portion, List<double> remaining) {
-    var dot = 0.0;
-    var square = 0.0;
-    for (var i = 0; i < portion.perStep.length; i++) {
-      final step = portion.perStep[i];
-      dot += remaining[i] * step;
-      square += step * step;
+  static List<double> _mealCalories(List<_Part> parts, _Goal goal) {
+    final kcal = List.filled(goal.mealTargets.length, 0.0);
+    for (final p in parts) {
+      kcal[p.meal] += p.unit[3] * p.amount;
     }
-    if (square == 0) return 0;
-    final idealSteps = portion.steps + dot / square;
-    final (mealMin, mealMax) = _mealStepLimits(portion, remaining);
-    final minSteps = max(mealMin, portion.minServingSteps);
-    if (portion.optional && mealMin == 0 &&
-        (mealMax < minSteps || idealSteps <= minSteps / 2)) {
-      return -portion.steps;
-    }
-    return idealSteps.round().clamp(minSteps, mealMax) - portion.steps;
+    return kcal;
   }
 
-  static void _subtractSteps(List<double> remaining, _Portion portion, int steps) {
-    for (var i = 0; i < portion.perStep.length; i++) {
-      remaining[i] -= portion.perStep[i] * steps;
+  /// Error below which a day of dishes is accepted as drawn: roughly
+  /// calories within 2 % and each macro within 3 %. Above it,
+  /// [_improveDay] swaps dishes.
+  static const _closeEnough = 0.003;
+
+  /// Best-improvement local search: replace one dish at a time by another
+  /// recipe that the variety level allows for that slot, refit the day, and
+  /// keep the change that lowers the error most. Used when the random draws
+  /// miss the targets, so typical plans keep their variety.
+  static double _improveDay(
+    List<_Part> parts,
+    _PlanContext plan,
+    _History history,
+    double error,
+  ) {
+    for (var round = 0; round < 4 && error > _closeEnough; round++) {
+      List<_Part>? bestTrial;
+      for (var i = 0; i < parts.length; i++) {
+        final dish = parts[i].recipe;
+        if (dish == null) continue;
+        final slot = plan.slots[parts[i].meal];
+        final others = {
+          for (var j = 0; j < parts.length; j++)
+            if (j != i && parts[j].recipe != null) parts[j].recipe!.id,
+        };
+        for (final recipe in _candidates(
+          plan.byType[slot.type]!,
+          plan.config,
+          history.recipes[slot.type]!,
+          history.uses,
+          others,
+        )) {
+          if (recipe.id == dish.id) continue;
+          final trial = [
+            for (var j = 0; j < parts.length; j++)
+              j == i
+                  ? _Part.recipe(
+                      parts[i].meal,
+                      recipe,
+                      _initialServings(recipe, slot, plan.config),
+                    )
+                  : parts[j].copy(),
+          ];
+          _fit(trial, plan.goal);
+          final trialError = _error(trial, plan.goal);
+          if (trialError < error - 1e-9) {
+            error = trialError;
+            bestTrial = trial;
+          }
+        }
+      }
+      if (bestTrial == null) break;
+      parts.setAll(0, bestTrial);
     }
-    remaining[portion.budget.index] += portion.caloriesPerStep * steps;
+    return error;
   }
 
-  // ─── Selección con peso (favoritos) y variedad ───────────────
+  /// Weight of each meal's distance to its calorie share, relative to the
+  /// daily totals (weight 1 per macro, 2 for calories).
+  static const _shareWeight = 0.25;
 
-  static FoodItem _pick(
+  /// Share of its slot's calories that a loose-food meal keeps (master).
+  static const _mealBudget = (0.65, 1.35);
+
+  static double _error(
+    List<_Part> parts,
+    _Goal goal, {
+    _Totals fixed = _Totals.zero,
+  }) {
+    final totals = _Totals.ofParts(parts, fixed).values;
+    var error = 0.0;
+    for (var k = 0; k < 4; k++) {
+      error += goal.factors[k] * pow(totals[k] - goal.targets[k], 2);
+    }
+    final mealKcal = _mealCalories(parts, goal);
+    final present = {for (final p in parts) p.meal};
+    for (final meal in present) {
+      error +=
+          goal.shareFactor * pow(mealKcal[meal] - goal.mealTargets[meal], 2);
+    }
+    return error;
+  }
+
+  /// The day is on target: calories within 3 % and each macro within 3 %
+  /// (at least 5 g of protein or carbs, 3 g of fat), as master's tests ask.
+  static bool _meets(
+    List<_Part> parts,
+    MealPlanConfig config, {
+    _Totals fixed = _Totals.zero,
+  }) => _onTarget(_Totals.ofItems(_items(parts), fixed), config);
+
+  static bool _meetsContinuous(
+    List<_Part> parts,
+    MealPlanConfig config,
+    _Totals fixed,
+  ) => _onTarget(_Totals.ofParts(parts, fixed), config, margin: 0.7);
+
+  static bool _onTarget(_Totals t, MealPlanConfig c, {double margin = 1}) {
+    final kcal = c.targetCalories.toDouble();
+    return (t.calories - kcal).abs() <= 0.03 * kcal * margin &&
+        (t.protein - c.targetProtein).abs() <=
+            max(5, 0.03 * c.targetProtein) * margin &&
+        (t.carbs - c.targetCarbs).abs() <=
+            max(5, 0.03 * c.targetCarbs) * margin &&
+        (t.fat - c.targetFat).abs() <= max(3, 0.03 * c.targetFat) * margin;
+  }
+
+  // ─── Picks and variety ───────────────────────────────────────
+
+  static Recipe _pick(
+    List<Recipe> pool,
+    _MealSlot slot,
+    MealPlanConfig config,
+    List<String> recent,
+    Map<String, int> uses,
+    Set<String> today,
+    Random rng,
+  ) {
+    final candidates = _candidates(pool, config, recent, uses, today);
+    final weights = candidates.map((r) {
+      final servings =
+          (config.targetCalories * slot.calorieFraction / r.calories).clamp(
+            r.minServings,
+            r.maxServings,
+          );
+      final error =
+          _relativeError(
+            r.protein * servings,
+            config.targetProtein * slot.calorieFraction,
+          ) +
+          _relativeError(
+            r.carbs * servings,
+            config.targetCarbs * slot.calorieFraction,
+          ) +
+          _relativeError(
+            r.fat * servings,
+            config.targetFat * slot.calorieFraction,
+          );
+      final favorites = r.ingredients
+          .where((i) => config.favorites.contains(i.food.name))
+          .length;
+      return max(0.001, exp(-error) * (1 + favorites * 0.8));
+    }).toList();
+    var choice = rng.nextDouble() * weights.reduce((a, b) => a + b);
+    for (var i = 0; i < candidates.length; i++) {
+      choice -= weights[i];
+      if (choice <= 0) return candidates[i];
+    }
+    return candidates.last;
+  }
+
+  /// Recipes the variety level allows for a slot, given the recipes already
+  /// in the day ([today]) and the recent ones of the same meal type.
+  static List<Recipe> _candidates(
+    List<Recipe> pool,
+    MealPlanConfig config,
+    List<String> recent,
+    Map<String, int> uses,
+    Set<String> today,
+  ) {
+    var candidates = pool.where((r) => !today.contains(r.id)).toList();
+    if (candidates.isEmpty) candidates = pool;
+    if (config.varietyLevel == 'high') {
+      final leastUsed = candidates.map((r) => uses[r.id] ?? 0).reduce(min);
+      candidates = candidates
+          .where((r) => (uses[r.id] ?? 0) == leastUsed)
+          .toList();
+    } else if (config.varietyLevel == 'low') {
+      final rotation = pool
+          .where((r) => recent.contains(r.id) || today.contains(r.id))
+          .map((r) => r.id)
+          .toSet();
+      if (rotation.length >= 3) {
+        final reused = candidates
+            .where((r) => rotation.contains(r.id))
+            .toList();
+        if (reused.isNotEmpty) candidates = reused;
+      }
+    } else {
+      final fresh = candidates
+          .where((r) => !recent.take(2).contains(r.id))
+          .toList();
+      if (fresh.isNotEmpty) candidates = fresh;
+    }
+    return candidates;
+  }
+
+  /// Master's pick of a loose food: favorites weigh three times as much and
+  /// the variety level decides how often recent foods come back.
+  static FoodItem _pickFood(
     List<FoodItem> pool,
     Set<String> favorites,
     List<String> recentlyUsed,
@@ -866,59 +1153,428 @@ class MealPlanner {
     Random rng,
   ) {
     List<FoodItem> candidates;
-
     switch (varietyLevel) {
       case 'low':
         // Preferir los ya usados (rotación pequeña)
-        final recent =
-            pool.where((f) => recentlyUsed.contains(f.name)).toList();
-        candidates =
-            recent.isNotEmpty && recentlyUsed.length >= 2 ? recent : pool;
+        final recent = pool
+            .where((f) => recentlyUsed.contains(f.name))
+            .toList();
+        candidates = recent.isNotEmpty && recentlyUsed.length >= 2
+            ? recent
+            : pool;
       case 'high':
         // Excluir lo usado recientemente
         final excluded = recentlyUsed.take(pool.length ~/ 2).toSet();
-        candidates =
-            pool.where((f) => !excluded.contains(f.name)).toList();
+        candidates = pool.where((f) => !excluded.contains(f.name)).toList();
         if (candidates.isEmpty) candidates = pool;
       default: // medium
         final excluded = recentlyUsed.take(2).toSet();
-        candidates =
-            pool.where((f) => !excluded.contains(f.name)).toList();
+        candidates = pool.where((f) => !excluded.contains(f.name)).toList();
         if (candidates.isEmpty) candidates = pool;
     }
-
-    final picked = _weightedPick(candidates, favorites, rng);
-
-    // Actualizar historial
-    recentlyUsed.insert(0, picked.name);
-    if (recentlyUsed.length > pool.length) {
-      recentlyUsed.removeLast();
+    final weights = candidates
+        .map((f) => favorites.contains(f.name) ? 3 : 1)
+        .toList();
+    var pick = rng.nextInt(weights.fold(0, (s, w) => s + w));
+    var picked = candidates.last;
+    for (var i = 0; i < candidates.length; i++) {
+      pick -= weights[i];
+      if (pick < 0) {
+        picked = candidates[i];
+        break;
+      }
     }
-
+    recentlyUsed.insert(0, picked.name);
+    if (recentlyUsed.length > pool.length) recentlyUsed.removeLast();
     return picked;
   }
 
-  static FoodItem _weightedPick(
-    List<FoodItem> pool,
-    Set<String> favorites,
-    Random rng,
-  ) {
-    final weights =
-        pool.map((f) => favorites.contains(f.name) ? 3 : 1).toList();
-    final totalWeight = weights.fold(0, (s, w) => s + w);
-    var pick = rng.nextInt(totalWeight);
+  static double _relativeError(double actual, double target) =>
+      pow((actual - target) / max(target, 1), 2).toDouble();
 
-    for (int i = 0; i < pool.length; i++) {
-      pick -= weights[i];
-      if (pick < 0) return pool[i];
+  // ─── Output ──────────────────────────────────────────────────
+
+  static DietDay _toDay(
+    int dayNumber,
+    List<_MealSlot> slots,
+    List<_Part> parts,
+  ) => DietDay(
+    dayNumber: dayNumber,
+    meals: [
+      for (var i = 0; i < slots.length; i++)
+        Meal(
+          name: slots[i].name,
+          items: _items(parts.where((p) => p.meal == i).toList()),
+        ),
+    ],
+  );
+
+  /// Dishes first, then loose foods named as in master: "Pavo a la plancha
+  /// (150g)".
+  static List<MealItem> _items(List<_Part> parts) => [
+    for (final p in parts)
+      if (p.recipe != null && p.amount > 0)
+        MealItem.fromRecipe(p.recipe!, p.amount),
+    for (final p in parts)
+      if (p.food != null && p.amount > 0) p.toItem(),
+  ];
+}
+
+/// One dish (in servings) or loose food (in grams) of a meal.
+class _Part {
+  final int meal;
+  final Recipe? recipe;
+  final FoodItem? food;
+
+  /// Protein, carbs, fat and kcal per serving (dish) or per gram (food).
+  final List<double> unit;
+  final double low;
+  final double high;
+
+  /// Loose foods added to close a gap may drop out again.
+  final bool optional;
+
+  /// A side food of a loose-food meal (not its protein): it may drop out
+  /// when nothing else gets the day on target.
+  final bool side;
+  String? method;
+  double amount = 0;
+
+  _Part.recipe(this.meal, Recipe this.recipe, this.amount)
+    : food = null,
+      unit = [recipe.protein, recipe.carbs, recipe.fat, recipe.calories],
+      low = recipe.minServings,
+      high = recipe.maxServings,
+      optional = false,
+      side = false,
+      method = null;
+
+  _Part.food(
+    this.meal,
+    FoodItem this.food, {
+    required this.low,
+    required this.high,
+    this.optional = false,
+    this.side = false,
+    this.method,
+  }) : recipe = null,
+       unit = [
+         food.proteinPer100g / 100,
+         food.carbsPer100g / 100,
+         food.fatPer100g / 100,
+         food.caloriesPer100g / 100,
+       ];
+
+  _Part._copy(_Part p, {bool? optional})
+    : meal = p.meal,
+      recipe = p.recipe,
+      food = p.food,
+      unit = p.unit,
+      low = p.low,
+      high = p.high,
+      optional = optional ?? p.optional,
+      side = p.side,
+      method = p.method,
+      amount = p.amount;
+
+  _Part copy() => _Part._copy(this);
+
+  /// A copy whose side food may drop out.
+  _Part relaxed() => _Part._copy(this, optional: optional || side);
+
+  double bound(double value) {
+    if (optional && value < low / 2) return 0;
+    return value.clamp(low, high).toDouble();
+  }
+
+  /// [bound] that also keeps the meal's calories within a budget, given the
+  /// calories of the rest of the meal ([others]).
+  double boundInMeal(
+    double value, {
+    required double others,
+    required double minKcal,
+    required double maxKcal,
+  }) {
+    final kcal = unit[3];
+    if (optional && value < low / 2 && others >= minKcal) return 0;
+    var lower = max(low, (minKcal - others) / kcal);
+    var upper = min(high, (maxKcal - others) / kcal);
+    if (lower > high) lower = high;
+    if (upper < low) {
+      if (optional) return 0;
+      upper = low;
     }
-    return pool.last;
+    if (lower > upper) lower = upper;
+    return value.clamp(lower, upper).toDouble();
+  }
+
+  /// [value] on the 5 g grid of loose foods, within the limits.
+  double roundedAmount(double value) {
+    final bounded = bound(value);
+    if (bounded == 0) return 0;
+    return ((bounded / _foodStep).round() * _foodStep)
+        .clamp(low, high)
+        .toDouble();
+  }
+
+  bool contains(FoodItem item) =>
+      food?.id == item.id ||
+      (recipe?.ingredients.any((i) => i.food.id == item.id) ?? false);
+
+  bool has(FoodCategory category) =>
+      food?.category == category ||
+      (recipe?.ingredients.any((i) => i.food.category == category) ?? false);
+
+  MealItem toItem() {
+    final f = food!;
+    final grams = amount;
+    final label = method == null ? f.name : '${f.name} $method';
+    return MealItem(
+      '$label (${grams.round()}g)',
+      f.carbsForGrams(grams),
+      f.proteinForGrams(grams),
+      f.fatForGrams(grams),
+      f.caloriesForGrams(grams),
+      grams: grams,
+      foodId: f.id,
+    );
   }
 }
 
-// ─── Helper para obtener nombres de comidas según nº ─────────────
+/// Daily targets and weights of the error the fitting minimizes.
+class _Goal {
+  final List<double> targets;
+  final List<double> factors;
+  final double shareFactor;
+  final List<double> mealTargets;
 
-List<String> getMealSlotNames(int mealsPerDay) {
-  final slots = _slotConfigs[mealsPerDay] ?? _slotConfigs[5]!;
-  return slots.map((s) => s.name).toList();
+  /// Whether loose-food meals keep master's calorie budget.
+  final bool budgets;
+
+  factory _Goal(MealPlanConfig c, List<_MealSlot> slots) {
+    final targets = [
+      c.targetProtein,
+      c.targetCarbs,
+      c.targetFat,
+      c.targetCalories.toDouble(),
+    ];
+    const weights = [1.0, 1.0, 1.0, 2.0];
+    return _Goal._(
+      targets,
+      [for (var k = 0; k < 4; k++) weights[k] / pow(max(targets[k], 1), 2)],
+      MealPlanner._shareWeight / pow(max(targets[3], 1), 2),
+      [for (final s in slots) s.calorieFraction * targets[3]],
+      true,
+    );
+  }
+
+  const _Goal._(
+    this.targets,
+    this.factors,
+    this.shareFactor,
+    this.mealTargets,
+    this.budgets,
+  );
+
+  /// The same goal with meals freer to stray from their share of the day.
+  _Goal relaxed(double shareWeight) => _Goal._(
+    targets,
+    factors,
+    shareWeight / pow(max(targets[3], 1), 2),
+    mealTargets,
+    false,
+  );
 }
+
+/// Validated config plus the compatible recipes for each meal type and the
+/// compatible loose foods.
+class _PlanContext {
+  final MealPlanConfig config;
+  final List<_MealSlot> slots;
+  final Map<MealType, List<Recipe>> byType;
+  final List<FoodItem> foods;
+  final Map<FoodCategory, List<FoodItem>> byCategory;
+
+  /// Favorites that no compatible dish contains: they join as loose foods.
+  final List<FoodItem> favoriteExtras;
+  final _Goal goal;
+
+  factory _PlanContext(
+    MealPlanConfig config,
+    List<Recipe>? recipes, {
+    bool strict = true,
+  }) {
+    MealPlanner._validateTargets(config);
+    final slots = _slotConfigs[config.mealsPerDay]!;
+    final pool = MealPlanner.compatibleRecipes(config, recipes: recipes);
+    final byType = {
+      for (final type in MealType.values)
+        type: pool.where((r) => r.mealTypes.contains(type)).toList(),
+    };
+    final foods = MealPlanner.compatibleFoods(config);
+    final byCategory = <FoodCategory, List<FoodItem>>{};
+    for (final food in foods) {
+      byCategory.putIfAbsent(food.category, () => []).add(food);
+    }
+    bool any(FoodCategory c) => byCategory[c]?.isNotEmpty ?? false;
+    bool canCompose(_LooseKind kind) => switch (kind) {
+      _LooseKind.breakfast =>
+        any(FoodCategory.protein) ||
+            any(FoodCategory.dairy) ||
+            any(FoodCategory.fruit) ||
+            (byCategory[FoodCategory.carb] ?? const []).any(
+              (f) => _breakfastCarbs.contains(f.name),
+            ),
+      _LooseKind.snack =>
+        any(FoodCategory.fruit) ||
+            any(FoodCategory.fat) ||
+            any(FoodCategory.dairy),
+      _ =>
+        any(FoodCategory.protein) ||
+            any(FoodCategory.carb) ||
+            any(FoodCategory.vegetable) ||
+            any(FoodCategory.fat),
+    };
+    final missing = slots
+        .where((s) => byType[s.type]!.isEmpty && !canCompose(s.loose))
+        .toList();
+    if (strict && missing.isNotEmpty) {
+      throw NoCompatibleRecipesException(missing.map((s) => s.name).toList());
+    }
+    final inDishes = {
+      for (final r in pool)
+        for (final i in r.ingredients) i.food.id,
+    };
+    return _PlanContext._(config, slots, byType, foods, byCategory, [
+      for (final food in foods)
+        if (config.favorites.contains(food.name) && !inDishes.contains(food.id))
+          food,
+    ], _Goal(config, slots));
+  }
+
+  const _PlanContext._(
+    this.config,
+    this.slots,
+    this.byType,
+    this.foods,
+    this.byCategory,
+    this.favoriteExtras,
+    this.goal,
+  );
+}
+
+/// Recent picks of loose foods for master's variety rules.
+class _Recent {
+  final List<String> proteins;
+  final List<String> carbs;
+  final List<String> veggies;
+
+  _Recent(this.proteins, this.carbs, this.veggies);
+}
+
+/// What earlier days used, for variety.
+class _History {
+  final recipes = {for (final type in MealType.values) type: <String>[]};
+  final uses = <String, int>{};
+  final looseUses = <String, int>{};
+  final _proteins = <String>[];
+  final _carbs = <String>[];
+  final _veggies = <String>[];
+
+  _Recent recent() =>
+      _Recent(List.of(_proteins), List.of(_carbs), List.of(_veggies));
+
+  void _rememberRecipe(String id, MealType type) {
+    recipes[type]!.insert(0, id);
+    uses.update(id, (n) => n + 1, ifAbsent: () => 1);
+  }
+
+  void _rememberFood(FoodItem food) {
+    looseUses.update(food.id, (n) => n + 1, ifAbsent: () => 1);
+    switch (food.category) {
+      case FoodCategory.protein:
+        _proteins.insert(0, food.name);
+      case FoodCategory.carb:
+        _carbs.insert(0, food.name);
+      case FoodCategory.vegetable:
+        _veggies.insert(0, food.name);
+      default:
+        break;
+    }
+  }
+
+  void addDay(List<_MealSlot> slots, List<_Part> parts) {
+    for (final p in parts) {
+      if (p.recipe != null) _rememberRecipe(p.recipe!.id, slots[p.meal].type);
+      if (p.food != null) _rememberFood(p.food!);
+    }
+  }
+
+  /// Count what existing days used, oldest first, so that the last day in
+  /// [days] is the most recent one. Plans saved before 1.0.7 name their
+  /// foods only in the item text.
+  void seed(List<_MealSlot> slots, List<DietDay> days) {
+    final typeByName = {for (final s in slots) s.name: s.type};
+    for (final day in days) {
+      for (final meal in day.meals) {
+        final type = typeByName[meal.name];
+        for (final item in meal.items) {
+          final id = item.recipeId;
+          if (id != null) {
+            if (type != null) _rememberRecipe(id, type);
+            continue;
+          }
+          final food = item.foodId != null
+              ? foodById[item.foodId]
+              : foodByName[MealPlanner._baseFoodName(item.name)];
+          if (food != null) _rememberFood(food);
+        }
+      }
+    }
+  }
+}
+
+/// Macro totals.
+class _Totals {
+  final double protein;
+  final double carbs;
+  final double fat;
+  final double calories;
+
+  const _Totals(this.protein, this.carbs, this.fat, this.calories);
+
+  static const zero = _Totals(0, 0, 0, 0);
+
+  factory _Totals.ofParts(List<_Part> parts, [_Totals fixed = _Totals.zero]) {
+    final v = fixed.values;
+    for (final p in parts) {
+      for (var k = 0; k < 4; k++) {
+        v[k] += p.unit[k] * p.amount;
+      }
+    }
+    return _Totals(v[0], v[1], v[2], v[3]);
+  }
+
+  /// Totals as the plan shows them (rounded kcal per ingredient).
+  factory _Totals.ofItems(
+    List<MealItem> items, [
+    _Totals fixed = _Totals.zero,
+  ]) => _Totals(
+    items.fold(fixed.protein, (s, i) => s + i.protein),
+    items.fold(fixed.carbs, (s, i) => s + i.carbs),
+    items.fold(fixed.fat, (s, i) => s + i.fat),
+    items.fold(fixed.calories, (s, i) => s + i.calories),
+  );
+
+  List<double> get values => [protein, carbs, fat, calories];
+
+  factory _Totals.ofMeals(List<Meal> meals) => _Totals(
+    meals.fold(0, (s, m) => s + m.totalProtein),
+    meals.fold(0, (s, m) => s + m.totalCarbs),
+    meals.fold(0, (s, m) => s + m.totalFat),
+    meals.fold(0, (s, m) => s + m.totalCalories),
+  );
+}
+
+List<String> getMealSlotNames(int mealsPerDay) =>
+    (_slotConfigs[mealsPerDay] ?? _slotConfigs[5]!).map((s) => s.name).toList();

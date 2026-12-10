@@ -368,7 +368,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get highVarietyDesc =>
-      'Maximum variety, more different ingredients each day';
+      'More different dishes and fewer repeats between days';
 
   @override
   String dayN(int n) {
@@ -442,13 +442,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'A short ad will be shown before regenerating or going back to step 1';
 
   @override
-  String get generatingDiet => 'Generating your diet with AI...';
+  String get generatingDiet => 'Preparing your meal plan...';
 
   @override
   String get goingBackToStep1 => 'Going back to step 1...';
 
   @override
-  String get analyzingPreferences => 'Analyzing preferences and macros';
+  String get analyzingPreferences =>
+      'Matching recipes to your preferences and macros';
 
   @override
   String get noResults => 'No results';
@@ -474,7 +475,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get estimatedQuantities => 'Estimated quantities based on your diet';
+  String get estimatedQuantities =>
+      'Total menu ingredients: cooked or ready-to-eat weights; oats are dry. These are not raw shopping weights.';
 
   @override
   String get copyShoppingList => 'Copy shopping list';
@@ -577,4 +579,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logOut => 'Log Out';
+
+  @override
+  String get ingredientsAndPreparation => 'Ingredients and preparation';
+
+  @override
+  String get ingredientWeightsNote =>
+      'Cooked or ready-to-eat weights; oats are weighed dry. Macros are approximate.';
+
+  @override
+  String get noCompatibleRecipes => 'No compatible dishes';
+
+  @override
+  String noCompatibleRecipesFor(String meals) {
+    return 'No compatible recipes for: $meals. Review your preferences or the number of meals. Ingredients and restrictions will not be skipped to fill the menu.';
+  }
+
+  @override
+  String get looseFoodsForMissingDishes =>
+      'If you generate anyway, those meals will be made of single foods that respect your allergies and dislikes.';
+
+  @override
+  String get dietGenerationFailed =>
+      'The meal plan could not be generated. Review your settings and try again.';
+
+  @override
+  String get reviewSavedPreferences =>
+      'This older plan did not save your preferences. Review them before generating new dishes.';
+
+  @override
+  String get loadingCatalog => 'Loading the dish catalog...';
+
+  @override
+  String get catalogLoadFailed =>
+      'The local catalog could not be opened. Please try again.';
+
+  @override
+  String get retryCatalog => 'Retry';
 }

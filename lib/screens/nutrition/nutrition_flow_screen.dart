@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/food_database.dart';
+import '../../models/diet_plan.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/translations.dart';
 import '../../services/ad_service.dart';
@@ -17,6 +18,8 @@ import 'steps/step_days_selection.dart';
 import 'steps/step_plan_config.dart';
 import 'steps/step_diet_result.dart';
 import 'steps/step_shopping_list.dart';
+
+export '../../models/diet_plan.dart';
 
 class NutritionFlowScreen extends StatefulWidget {
   static const preferencesPrefsKey = 'saved_preferences';
@@ -149,11 +152,17 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     if (dietJson != null) {
       try {
         final saved = jsonDecode(dietJson);
-        final list = (saved is List ? saved : saved['diet']) as List;
+        // 1.0.6 saved a bare list, the web builds of master saved
+        // {'diet', 'config'} and 1.0.7 saves {'schemaVersion': 2, 'days',
+        // 'config'}. All three must keep loading after an update.
+        final list =
+            (saved is List ? saved : saved['days'] ?? saved['diet']) as List;
         final configJson = saved is List ? null : saved['config'];
         config = configJson == null
             ? null
-            : MealPlanConfig.fromJson(configJson as Map<String, dynamic>);
+            : MealPlanConfig.fromJson(
+                Map<String, dynamic>.from(configJson as Map),
+              );
         days = list
             .map((d) => DietDay.fromJson(d as Map<String, dynamic>))
             .toList();
@@ -186,8 +195,9 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
 
   Future<void> _saveDiet(List<DietDay> diet, MealPlanConfig config) async {
     final json = jsonEncode({
-      'diet': diet.map((d) => d.toJson()).toList(),
+      'schemaVersion': 2,
       'config': config.toJson(),
+      'days': diet.map((d) => d.toJson()).toList(),
     });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('saved_diet', json);
@@ -199,7 +209,10 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     await prefs.remove(StepShoppingList.checkedItemsPrefsKey);
   }
 
-  Future<void> _confirmResetPlan() async {
+  /// [reviewPreferences] is set when the plan cannot be regenerated as is
+  /// (saved by 1.0.6 without its settings): the user is told to check the
+  /// preferences that will be used for the new plan.
+  Future<void> _confirmResetPlan({bool reviewPreferences = false}) async {
     final l10n = AppLocalizations.of(context)!;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -245,6 +258,11 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
             _currentStep = 0;
           });
           widget.onDietChanged?.call(null);
+          if (reviewPreferences) {
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              SnackBar(content: Text(l10n.reviewSavedPreferences)),
+            );
+          }
         });
       },
     );
@@ -283,6 +301,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
   bool _isGenerating = false;
   bool _isRegeneratingDay = false;
   String? _loadingMessage;
+  String? _generationError;
 
   bool get _canContinue =>
       _currentStep != _macroStep || !_autoMacros || _autoInputs.isValid;
@@ -291,7 +310,8 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     if (!_canContinue) return;
     if (_currentStep < _totalSteps - 1) {
       if (_currentStep == 0) {
-        // Leaving allergies → remove stale favorites/disliked
+        // Leaving allergies → drop only the favorites/disliked that an
+        // allergy now excludes.
         final allowed = filteredFoodGroups(_allergies, _allergyExceptions)
             .expand((g) => g.foods)
             .toSet();
@@ -336,122 +356,186 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
       _isGenerating = true;
       _dietResult = null;
       _loadingMessage = null;
+      _generationError = null;
     });
-    _generateDiet(MealPlanConfig(
-      targetProtein: _protein,
-      targetCarbs: _carbs,
-      targetFat: _fat,
-      days: _days,
-      mealsPerDay: _mealsPerDay,
-      varietyLevel: _varietyLevel,
-      favorites: Set.of(_favoritesFoods),
-      allergies: Set.of(_allergies),
-      allergyExceptions: Set.of(_allergyExceptions),
-      disliked: Set.of(_dislikedFoods),
-    ));
+    _generateDiet(_planConfig());
   }
 
-  void _checkPoolAndGenerate() {
-    final pool = foodDatabase.where((food) {
-      if (food.allergenTags.any((tag) => _allergies.contains(tag))) {
-        if (!_allergyExceptions.contains(food.name)) return false;
-      }
-      if (_dislikedFoods.contains(food.name)) return false;
-      return true;
-    }).toList();
+  MealPlanConfig _planConfig() => MealPlanConfig(
+        targetProtein: _protein,
+        targetCarbs: _carbs,
+        targetFat: _fat,
+        days: _days,
+        mealsPerDay: _mealsPerDay,
+        varietyLevel: _varietyLevel,
+        favorites: Set.of(_favoritesFoods),
+        allergies: Set.of(_allergies),
+        allergyExceptions: Set.of(_allergyExceptions),
+        disliked: Set.of(_dislikedFoods),
+      );
 
-    const categoryLabels = <FoodCategory, String>{
-      FoodCategory.protein: 'protein',
-      FoodCategory.carb: 'carb',
-      FoodCategory.fat: 'fat',
-    };
-
-    final missing = <String>[];
-    for (final entry in categoryLabels.entries) {
-      if (!pool.any((f) => f.category == entry.key)) {
-        missing.add(entry.value);
-      }
-    }
-
-    if (missing.isEmpty) {
+  /// Master's warning comes first: a macro category has no food left.
+  /// "Generate anyway" generates, as in master. Otherwise 1.0.7's check
+  /// tells which meals have no compatible dish; those meals can still be
+  /// made of loose foods.
+  Future<void> _checkPoolAndGenerate() async {
+    final categories = await _confirmEmptyCategories();
+    if (categories == null || !mounted) return;
+    if (categories) {
       _startGeneration();
       return;
     }
+    if (await _confirmMissingDishes() && mounted) _startGeneration();
+  }
 
-    showDialog<bool>(
+  /// Whether to generate when some meal has no compatible dish. Dishes are
+  /// never split to fit restrictions: those meals get loose foods instead.
+  Future<bool> _confirmMissingDishes() async {
+    final missing = MealPlanner.missingMealSlots(_planConfig());
+    if (missing.isEmpty) return true;
+    final l10n = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context);
+    final meals = missing.map((name) => tr(name, locale)).join(', ');
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.noCompatibleRecipes),
+        content: Text(
+          '${l10n.noCompatibleRecipesFor(meals)}\n\n'
+          '${l10n.looseFoodsForMissingDishes}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.goBack),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.generateAnyway),
+          ),
+        ],
+      ),
+    );
+    return proceed == true;
+  }
+
+  /// Master's warning: allergies and dislikes left a macro category with
+  /// no food. The plan can still be generated, maybe unbalanced. Returns
+  /// null to go back, true after "Generate anyway" and false when no
+  /// category is empty.
+  Future<bool?> _confirmEmptyCategories() async {
+    final missing = emptyMacroCategories(
+      _allergies,
+      _allergyExceptions,
+      _dislikedFoods,
+    ).map((category) => category.name).toList();
+
+    if (missing.isEmpty) return false;
+
+    final proceed = await showDialog<bool>(
       context: context,
       builder: (ctx) {
         final l10n = AppLocalizations.of(ctx)!;
         final localizedMissing = missing.map((key) {
           switch (key) {
-            case 'protein': return l10n.categoryProteins;
-            case 'carb': return l10n.categoryCarbs;
-            case 'fat': return l10n.categoryFats;
-            default: return key;
+            case 'protein':
+              return l10n.categoryProteins;
+            case 'carb':
+              return l10n.categoryCarbs;
+            case 'fat':
+              return l10n.categoryFats;
+            default:
+              return key;
           }
         }).toList();
         return AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: [
-            const Icon(Icons.warning_amber_rounded, color: AppColors.warning, size: 24),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                l10n.categoriesWithoutFood,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: Row(
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: AppColors.warning,
+                size: 24,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l10n.categoriesWithoutFood,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.categoriesWithoutFoodDesc,
-              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
-            ),
-            const SizedBox(height: 12),
-            ...localizedMissing.map((cat) => Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: [
-                  const Icon(Icons.block, color: AppColors.error, size: 16),
-                  const SizedBox(width: 8),
-                  Text(cat, style: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.error,
-                  )),
-                ],
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.categoriesWithoutFoodDesc,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
               ),
-            )),
-            const SizedBox(height: 8),
-            Text(
-              l10n.categoriesWithoutFoodQuestion,
-              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
+              const SizedBox(height: 12),
+              ...localizedMissing.map(
+                (cat) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.block, color: AppColors.error, size: 16),
+                      const SizedBox(width: 8),
+                      Text(
+                        cat,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.error,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l10n.categoriesWithoutFoodQuestion,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(
+                l10n.goBack,
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                l10n.generateAnyway,
+                style: const TextStyle(color: AppColors.warning),
+              ),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.goBack, style: const TextStyle(color: AppColors.textSecondary)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.generateAnyway, style: const TextStyle(color: AppColors.warning)),
-          ),
-        ],
-      );
+        );
       },
-    ).then((proceed) {
-      if (proceed == true) _startGeneration();
-    });
+    );
+    return proceed == true ? true : null;
   }
 
   Future<void> _regenerateDay(int dayIndex) async {
@@ -471,12 +555,32 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
         if (dayIndex + 1 < currentDiet.length) currentDiet[dayIndex + 1],
         ...currentDiet.sublist(0, dayIndex),
       ];
-      final replacement = MealPlanner.generateDay(
-        config,
-        dayNumber: previousDay.dayNumber,
-        previousDay: previousDay,
-        recentDays: recentDays,
-      );
+      final DietDay replacement;
+      try {
+        replacement = MealPlanner.generateDay(
+          config,
+          dayNumber: previousDay.dayNumber,
+          previousDay: previousDay,
+          recentDays: recentDays,
+        );
+      } on NoCompatibleRecipesException catch (e) {
+        // A plan saved by an older version can carry restrictions that no
+        // recipe of the current catalog satisfies.
+        final l10n = AppLocalizations.of(context)!;
+        final locale = Localizations.localeOf(context);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                l10n.noCompatibleRecipesFor(
+                  e.mealSlots.map((name) => tr(name, locale)).join(', '),
+                ),
+              ),
+            ),
+          );
+        return;
+      }
       await _replaceDay(
         currentDiet,
         dayIndex,
@@ -562,6 +666,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     setState(() {
       _isGenerating = true;
       _dietResult = null;
+      _generationError = null;
     });
 
     Future.delayed(const Duration(milliseconds: 500), () {
@@ -582,8 +687,15 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
       } catch (e) {
         if (!mounted) return;
         debugPrint('Error generating diet: $e');
+        final l10n = AppLocalizations.of(context)!;
+        final locale = Localizations.localeOf(context);
         setState(() {
           _isGenerating = false;
+          _generationError = e is NoCompatibleRecipesException
+              ? l10n.noCompatibleRecipesFor(
+                  e.mealSlots.map((name) => tr(name, locale)).join(', '),
+                )
+              : l10n.dietGenerationFailed;
         });
       }
     });
@@ -758,16 +870,20 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
                     planConfig: savedPlanConfig,
                     isGenerating: _isGenerating,
                     loadingMessage: _loadingMessage,
+                    errorMessage: _generationError,
                     onRegenerate: _confirmResetPlan,
                     onRegenerateDay:
                         savedPlanConfig == null ? null : _regenerateDay,
                     onRegenerateMeal:
                         savedPlanConfig == null ? null : _regenerateMeal,
-                    onNewDiet: savedPlanConfig == null ? null : () {
+                    onNewDiet: savedPlanConfig == null
+                        ? () => _confirmResetPlan(reviewPreferences: true)
+                        : () {
                       setState(() {
                         _isGenerating = true;
                         _dietResult = null;
                         _loadingMessage = null;
+                        _generationError = null;
                       });
                       AdService.instance.showInterstitial(
                         onDismissed: () => _generateDiet(savedPlanConfig),
@@ -970,70 +1086,4 @@ class NutritionPreferences {
     if (value == null || !value.isFinite) return fallback;
     return value.clamp(range.min, range.max).toDouble();
   }
-}
-
-class MealItem {
-  final String name;
-  final double carbs;
-  final double protein;
-  final double fat;
-  final int calories;
-  final double grams;
-
-  const MealItem(this.name, this.carbs, this.protein, this.fat, this.calories, {this.grams = 0});
-
-  Map<String, dynamic> toJson() => {
-    'name': name, 'carbs': carbs, 'protein': protein, 'fat': fat, 'calories': calories, 'grams': grams,
-  };
-
-  factory MealItem.fromJson(Map<String, dynamic> j) => MealItem(
-    j['name'] as String,
-    (j['carbs'] as num).toDouble(),
-    (j['protein'] as num).toDouble(),
-    (j['fat'] as num).toDouble(),
-    (j['calories'] as num).toInt(),
-    grams: (j['grams'] as num?)?.toDouble() ?? 0,
-  );
-}
-
-class Meal {
-  final String name;
-  final List<MealItem> items;
-
-  const Meal({required this.name, required this.items});
-
-  int get totalCalories => items.fold(0, (sum, item) => sum + item.calories);
-  double get totalProtein => items.fold(0.0, (sum, item) => sum + item.protein);
-  double get totalCarbs => items.fold(0.0, (sum, item) => sum + item.carbs);
-  double get totalFat => items.fold(0.0, (sum, item) => sum + item.fat);
-
-  Map<String, dynamic> toJson() => {
-    'name': name, 'items': items.map((i) => i.toJson()).toList(),
-  };
-
-  factory Meal.fromJson(Map<String, dynamic> j) => Meal(
-    name: j['name'] as String,
-    items: (j['items'] as List).map((i) => MealItem.fromJson(i as Map<String, dynamic>)).toList(),
-  );
-}
-
-class DietDay {
-  final int dayNumber;
-  final List<Meal> meals;
-
-  const DietDay({required this.dayNumber, required this.meals});
-
-  int get totalCalories => meals.fold(0, (sum, m) => sum + m.totalCalories);
-  double get totalProtein => meals.fold(0.0, (sum, m) => sum + m.totalProtein);
-  double get totalCarbs => meals.fold(0.0, (sum, m) => sum + m.totalCarbs);
-  double get totalFat => meals.fold(0.0, (sum, m) => sum + m.totalFat);
-
-  Map<String, dynamic> toJson() => {
-    'dayNumber': dayNumber, 'meals': meals.map((m) => m.toJson()).toList(),
-  };
-
-  factory DietDay.fromJson(Map<String, dynamic> j) => DietDay(
-    dayNumber: (j['dayNumber'] as num).toInt(),
-    meals: (j['meals'] as List).map((m) => Meal.fromJson(m as Map<String, dynamic>)).toList(),
-  );
 }

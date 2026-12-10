@@ -124,27 +124,26 @@ class StepDaysSelection extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
             children: [
               _QuickDayButton(
                 label: l10n.nDays(7),
                 isSelected: days == 7,
                 onTap: () => onDaysChanged(7),
               ),
-              const SizedBox(width: 12),
               _QuickDayButton(
                 label: l10n.nDays(14),
                 isSelected: days == 14,
                 onTap: () => onDaysChanged(14),
               ),
-              const SizedBox(width: 12),
               _QuickDayButton(
                 label: l10n.nDays(21),
                 isSelected: days == 21,
                 onTap: () => onDaysChanged(21),
               ),
-              const SizedBox(width: 12),
               _QuickDayButton(
                 label: l10n.nDays(30),
                 isSelected: days == 30,

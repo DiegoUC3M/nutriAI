@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_app/data/recipe_database.dart';
 import 'package:gym_app/l10n/app_localizations.dart';
 import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
 import 'package:gym_app/screens/nutrition/steps/step_shopping_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/catalog_test_support.dart';
+
 void main() {
+  useTestCatalog();
   testWidgets('Shopping list converts egg weight to whole eggs', (
     tester,
   ) async {
@@ -36,6 +40,43 @@ void main() {
     expect(find.text('Huevos'), findsOneWidget);
     expect(find.text('5 unidades'), findsOneWidget);
   });
+
+  for (final (language, banana, soy) in [
+    ('es', ['Plátano', '2 unidades'], ['Bebida de soja', '375 ml']),
+    ('en', ['Banana', '2 units'], ['Soy drink', '375 ml']),
+  ]) {
+    testWidgets('recipe ingredients keep master units ($language)', (
+      tester,
+    ) async {
+      // 1.5 servings: 150 g of banana (120 g a piece) and 375 ml of soy.
+      final shake = MealItem.fromRecipe(
+        recipeById['batido_soja_platano']!,
+        1.5,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: Locale(language),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: StepShoppingList(
+              dietDays: [
+                DietDay(
+                  dayNumber: 1,
+                  meals: [
+                    Meal(name: 'Merienda', items: [shake]),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      for (final text in [...banana, ...soy]) {
+        expect(find.text(text), findsOneWidget);
+      }
+    });
+  }
 
   for (final (language, singular, mixed, plural) in [
     (

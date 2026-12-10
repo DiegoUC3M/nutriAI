@@ -5,7 +5,10 @@ import 'package:gym_app/l10n/translations.dart';
 import 'package:gym_app/screens/nutrition/nutrition_flow_screen.dart';
 import 'package:gym_app/screens/nutrition/steps/step_diet_result.dart';
 
+import 'support/catalog_test_support.dart';
+
 void main() {
+  useTestCatalog();
   group('Meal item names in English', () {
     const en = Locale('en');
     const es = Locale('es');
