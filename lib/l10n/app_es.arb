@@ -163,6 +163,8 @@
   "shoppingSearchNoResults": "No se encontraron ingredientes.",
   "purchasedProgress": "{checked} / {total} comprados",
   "uncheckAll": "Desmarcar todo",
+  "uncheckAllTitle": "¿Desmarcar todos los ingredientes?",
+  "uncheckAllMessage": "Todos los ingredientes comprados volverán a aparecer como pendientes. Tu lista de la compra no cambiará.",
 
   "stepOf": "{current}/{total}",
 

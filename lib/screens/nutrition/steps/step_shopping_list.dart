@@ -159,9 +159,32 @@ class _StepShoppingListState extends State<StepShoppingList> {
     _saveCheckedItems();
   }
 
-  void _uncheckAll() {
+  Future<void> _confirmUncheckAll() async {
+    final diet = widget.dietDays;
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.uncheckAllTitle),
+        content: Text(l10n.uncheckAllMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.uncheckAll),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || widget.dietDays != diet) return;
+
     setState(_checkedItems.clear);
-    _saveCheckedItems();
+    await _saveCheckedItems();
   }
 
   Future<void> _copyShoppingList() => _copyShoppingItems(onlyRemaining: false);
@@ -349,7 +372,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
-                    onPressed: _uncheckAll,
+                    onPressed: _confirmUncheckAll,
                     icon: const Icon(Icons.restart_alt, size: 16),
                     label: Text(l10n.uncheckAll),
                   ),

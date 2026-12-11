@@ -519,6 +519,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uncheckAll => 'Uncheck all';
 
   @override
+  String get uncheckAllTitle => 'Uncheck all items?';
+
+  @override
+  String get uncheckAllMessage =>
+      'All purchased items will be marked as left to buy. Your shopping list won\'t change.';
+
+  @override
   String purchasedProgress(int checked, int total) {
     return '$checked / $total purchased';
   }

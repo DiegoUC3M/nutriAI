@@ -523,6 +523,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get uncheckAll => 'Desmarcar todo';
 
   @override
+  String get uncheckAllTitle => '¿Desmarcar todos los ingredientes?';
+
+  @override
+  String get uncheckAllMessage =>
+      'Todos los ingredientes comprados volverán a aparecer como pendientes. Tu lista de la compra no cambiará.';
+
+  @override
   String purchasedProgress(int checked, int total) {
     return '$checked / $total comprados';
   }
