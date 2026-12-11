@@ -797,6 +797,24 @@ abstract class AppLocalizations {
   /// **'Couldn\'t copy the day plan'**
   String get dayPlanCopyFailed;
 
+  /// No description provided for @copyFullPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy full plan'**
+  String get copyFullPlan;
+
+  /// No description provided for @fullPlanCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Full meal plan copied'**
+  String get fullPlanCopied;
+
+  /// No description provided for @fullPlanCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t copy the full meal plan'**
+  String get fullPlanCopyFailed;
+
   /// No description provided for @regenerateDay.
   ///
   /// In en, this message translates to:

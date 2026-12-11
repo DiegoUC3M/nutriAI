@@ -208,6 +208,74 @@ void main() {
       });
     }
 
+    for (final (language, day2, overview, copy, confirmation, expected) in [
+      (
+        'en',
+        'Day 2',
+        'Plan overview',
+        'Copy full plan',
+        'Full meal plan copied',
+        'Day 1\n\nBreakfast\n• Oats (50g)\n\n'
+            'Day 2\n\nBreakfast\n• Eggs (120g)\n\nLunch\n'
+            '• Grilled chicken (150g)\n• Rice (80g)',
+      ),
+      (
+        'es',
+        'Día 2',
+        'Resumen del plan',
+        'Copiar plan completo',
+        'Plan completo copiado',
+        'Día 1\n\nDesayuno\n• Avena (50g)\n\n'
+            'Día 2\n\nDesayuno\n• Huevos (120g)\n\nAlmuerzo\n'
+            '• Pollo a la plancha (150g)\n• Arroz (80g)',
+      ),
+    ]) {
+      testWidgets('copies all days in order from the overview ($language)', (
+        tester,
+      ) async {
+        _phoneSize(tester, width: 360);
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final clipboardWrites = <MethodCall>[];
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') clipboardWrites.add(call);
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        await tester.pumpWidget(
+          _app(
+            StepDietResult(
+              dietDays: days,
+              isGenerating: false,
+              onRegenerate: () {},
+              onNewDiet: null,
+              onGoToShoppingList: () {},
+            ),
+            language: language,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(day2));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(overview));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(copy));
+        await tester.pumpAndSettle();
+
+        expect(clipboardWrites.single.arguments, {'text': expected});
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text(confirmation), findsOneWidget);
+        expect(
+          find.textContaining(language == 'en' ? 'Eggs' : 'Huevos'),
+          findsOneWidget,
+        );
+      });
+    }
+
     testWidgets('meals remain reachable on a short result screen', (
       tester,
     ) async {
