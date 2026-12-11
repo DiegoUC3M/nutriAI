@@ -154,6 +154,9 @@
   "copyDayPlan": "Copy day plan",
   "dayPlanCopied": "Day plan copied",
   "dayPlanCopyFailed": "Couldn't copy the day plan",
+  "copyFullPlan": "Copy full plan",
+  "fullPlanCopied": "Full meal plan copied",
+  "fullPlanCopyFailed": "Couldn't copy the full meal plan",
   "regenerateDay": "Swap day",
   "dayRegenerated": "Day {n} updated",
   "@dayRegenerated": {

@@ -50,10 +50,8 @@ class _StepDietResultState extends State<StepDietResult> {
     }
   }
 
-  Future<void> _copyDayPlan(DietDay day, int dayNumber) async {
-    final l10n = AppLocalizations.of(context)!;
-    final locale = Localizations.localeOf(context);
-    final text = StringBuffer(l10n.dayN(dayNumber));
+  String _formatDayPlan(DietDay day, String heading, Locale locale) {
+    final text = StringBuffer(heading);
     for (final meal in day.meals) {
       text.write('\n\n${tr(meal.name, locale)}');
       for (final item in meal.items) {
@@ -66,12 +64,22 @@ class _StepDietResultState extends State<StepDietResult> {
         }
       }
     }
+    return text.toString();
+  }
 
-    var message = l10n.dayPlanCopied;
+  Future<void> _copyPlan(List<DietDay> days, {int firstDayNumber = 1}) async {
+    final l10n = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context);
+    final text = [
+      for (var index = 0; index < days.length; index++)
+        _formatDayPlan(days[index], l10n.dayN(firstDayNumber + index), locale),
+    ].join('\n\n');
+    final isFullPlan = days.length > 1;
+    var message = isFullPlan ? l10n.fullPlanCopied : l10n.dayPlanCopied;
     try {
-      await Clipboard.setData(ClipboardData(text: text.toString()));
+      await Clipboard.setData(ClipboardData(text: text));
     } on PlatformException {
-      message = l10n.dayPlanCopyFailed;
+      message = isFullPlan ? l10n.fullPlanCopyFailed : l10n.dayPlanCopyFailed;
     }
     if (!mounted) return;
     ScaffoldMessenger.of(
@@ -103,6 +111,14 @@ class _StepDietResultState extends State<StepDietResult> {
             ],
           ),
           actions: [
+            TextButton.icon(
+              onPressed: () {
+                Navigator.pop(context);
+                _copyPlan(days);
+              },
+              icon: const Icon(Icons.copy_outlined, size: 18),
+              label: Text(l10n.copyFullPlan),
+            ),
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: Text(MaterialLocalizations.of(context).closeButtonLabel),
@@ -229,8 +245,10 @@ class _StepDietResultState extends State<StepDietResult> {
                           label: Text(l10n.regenerateDay),
                         ),
                       TextButton.icon(
-                        onPressed: () =>
-                            _copyDayPlan(currentDay, _selectedDay + 1),
+                        onPressed: () => _copyPlan(
+                          [currentDay],
+                          firstDayNumber: _selectedDay + 1,
+                        ),
                         icon: const Icon(Icons.copy_outlined, size: 18),
                         label: Text(l10n.copyDayPlan),
                       ),
