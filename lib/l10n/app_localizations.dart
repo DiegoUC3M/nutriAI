@@ -989,6 +989,18 @@ abstract class AppLocalizations {
   /// **'Uncheck all'**
   String get uncheckAll;
 
+  /// No description provided for @uncheckAllTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncheck all items?'**
+  String get uncheckAllTitle;
+
+  /// No description provided for @uncheckAllMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'All purchased items will be marked as left to buy. Your shopping list won\'t change.'**
+  String get uncheckAllMessage;
+
   /// No description provided for @purchasedProgress.
   ///
   /// In en, this message translates to:

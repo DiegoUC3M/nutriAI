@@ -203,6 +203,8 @@
   "clearShoppingSearch": "Clear ingredient search",
   "shoppingSearchNoResults": "No matching ingredients.",
   "uncheckAll": "Uncheck all",
+  "uncheckAllTitle": "Uncheck all items?",
+  "uncheckAllMessage": "All purchased items will be marked as left to buy. Your shopping list won't change.",
   "purchasedProgress": "{checked} / {total} purchased",
   "@purchasedProgress": {
     "placeholders": {

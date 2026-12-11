@@ -147,13 +147,19 @@ void main() {
       ),
     ];
 
-    Widget shoppingList(List<DietDay> diet) => MaterialApp(
-      locale: const Locale('es'),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(
-        body: StepShoppingList(key: UniqueKey(), dietDays: diet),
-      ),
+    Widget shoppingList(List<DietDay> diet, {String language = 'es'}) =>
+        MaterialApp(
+          locale: Locale(language),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: StepShoppingList(key: UniqueKey(), dietDays: diet),
+          ),
+        );
+
+    Finder uncheckDialogAction(String label) => find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithText(TextButton, label),
     );
 
     testWidgets('ingredients expose checkbox state and respond to the keyboard', (
@@ -245,9 +251,34 @@ void main() {
 
       await tester.tap(find.text('Desmarcar todo'));
       await tester.pumpAndSettle();
+      expect(find.text('¿Desmarcar todos los ingredientes?'), findsOneWidget);
+      await tester.tap(uncheckDialogAction('Desmarcar todo'));
+      await tester.pumpAndSettle();
       expect(find.text('0 / 2 comprados'), findsOneWidget);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(StepShoppingList.checkedItemsPrefsKey), isNull);
+    });
+
+    testWidgets('cancelling uncheck all preserves saved progress', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(shoppingList(eggsDiet, language: 'en'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Eggs'));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(StepShoppingList.checkedItemsPrefsKey);
+      expect(saved, isNotNull);
+
+      await tester.tap(find.text('Uncheck all'));
+      await tester.pumpAndSettle();
+      expect(find.text('Uncheck all items?'), findsOneWidget);
+      await tester.tap(uncheckDialogAction('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('1 / 2 purchased'), findsOneWidget);
+      expect(prefs.getString(StepShoppingList.checkedItemsPrefsKey), saved);
     });
 
     testWidgets('pending filter hides purchased items without clearing them', (
@@ -297,6 +328,8 @@ void main() {
       await tester.tap(filter);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Desmarcar todo'));
+      await tester.pumpAndSettle();
+      await tester.tap(uncheckDialogAction('Desmarcar todo'));
       await tester.pumpAndSettle();
       expect(tester.widget<FilterChip>(filter).selected, isTrue);
       expect(eggs, findsOneWidget);
