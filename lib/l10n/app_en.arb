@@ -60,6 +60,8 @@
   "foodSearchLabel": "Search foods",
   "clearFoodSearch": "Clear food search",
   "foodSearchNoResults": "No matching foods",
+  "showOnlySelectedFoods": "Show only selected foods",
+  "noSelectedFoods": "No foods selected yet",
 
   "dislikedTitle": "What don't you like?",
   "dislikedSubtitle": "These foods will never appear in your diet. If you don't want to discard anything, tap Continue.",

@@ -895,6 +895,80 @@ void main() {
     );
   });
 
+  testWidgets('Favorites filter shows only selected foods and combines with search', (
+    tester,
+  ) async {
+    _phoneSize(tester, width: 360);
+    final favorites = <String>{'Pollo', 'Avena'};
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => StepFavorites(
+            favorites: favorites,
+            allergies: const {},
+            allergyExceptions: const {},
+            onFavoritesChanged: (_) => setState(() {}),
+          ),
+        ),
+        language: 'en',
+      ),
+    );
+
+    final filter = find.widgetWithText(FilterChip, 'Show only selected foods');
+    expect(tester.widget<FilterChip>(filter).selected, isFalse);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(filter).selected, isTrue);
+    expect(find.text('Chicken'), findsOneWidget);
+    expect(find.text('Oats'), findsOneWidget);
+    expect(find.text('Pork'), findsNothing);
+
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'pork');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching foods'), findsOneWidget);
+    expect(find.text('Pork'), findsNothing);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(find.text('No matching foods'), findsNothing);
+    expect(find.text('Pork'), findsOneWidget);
+    expect(favorites, {'Pollo', 'Avena'});
+  });
+
+  testWidgets('Dislikes filter updates when the last food is deselected', (
+    tester,
+  ) async {
+    _phoneSize(tester, width: 360);
+    final disliked = <String>{'Cerdo'};
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => StepDisliked(
+            disliked: disliked,
+            allergies: const {},
+            allergyExceptions: const {},
+            onDislikedChanged: (_) => setState(() {}),
+          ),
+        ),
+      ),
+    );
+
+    final filter = find.widgetWithText(
+      FilterChip,
+      'Mostrar solo los alimentos seleccionados',
+    );
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(find.text('Cerdo'), findsOneWidget);
+    expect(find.text('Pollo'), findsNothing);
+    await tester.tap(find.text('Cerdo'));
+    await tester.pumpAndSettle();
+    expect(disliked, isEmpty);
+    expect(find.text('Cerdo'), findsNothing);
+    expect(find.text('Aún no hay alimentos seleccionados'), findsOneWidget);
+    expect(tester.widget<FilterChip>(filter).selected, isTrue);
+  });
+
   testWidgets('Rice cakes and soy drink can be favorites and dislikes', (
     tester,
   ) async {

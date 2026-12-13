@@ -263,6 +263,7 @@ class FoodPreferencePicker extends StatefulWidget {
 class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
   final _expandedGroups = <String>{};
   final _searchController = TextEditingController();
+  bool _showOnlySelected = false;
 
   @override
   void dispose() {
@@ -276,6 +277,7 @@ class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
     final locale = Localizations.localeOf(context);
     final query = normalizeFoodSearch(_searchController.text.trim());
     final isSearching = query.isNotEmpty;
+    final showMatchingFoods = isSearching || _showOnlySelected;
     // Every food the allergies allow: dishes use most of them, and the
     // planner adds a favorite without a dish as a loose food.
     final groups = filteredFoodGroups(widget.allergies, widget.allergyExceptions)
@@ -284,6 +286,7 @@ class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
               title: group.title,
               foods: group.foods.where((food) {
                 return !widget.excludedFoods.contains(food) &&
+                    (!_showOnlySelected || widget.selected.contains(food)) &&
                     (!isSearching ||
                         normalizeFoodSearch(tr(food, locale)).contains(query));
               }).toList(),
@@ -309,12 +312,22 @@ class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
                   ),
           ),
         ),
-        const SizedBox(height: 16),
-        if (isSearching && groups.isEmpty)
+        const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilterChip(
+            label: Text(l10n.showOnlySelectedFoods),
+            selected: _showOnlySelected,
+            onSelected: (selected) =>
+                setState(() => _showOnlySelected = selected),
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (showMatchingFoods && groups.isEmpty)
           Semantics(
             liveRegion: true,
             child: Text(
-              l10n.foodSearchNoResults,
+              isSearching ? l10n.foodSearchNoResults : l10n.noSelectedFoods,
               style: const TextStyle(color: AppColors.textSecondary),
             ),
           ),
@@ -324,9 +337,10 @@ class _FoodPreferencePickerState extends State<FoodPreferencePicker> {
             title: tr(group.title, locale),
             items: group.foods,
             selected: widget.selected,
-            isExpanded: isSearching || _expandedGroups.contains(group.title),
+            isExpanded: showMatchingFoods ||
+                _expandedGroups.contains(group.title),
             selectedColor: widget.selectedColor,
-            onExpand: isSearching
+            onExpand: showMatchingFoods
                 ? null
                 : () => setState(() {
                     if (!_expandedGroups.remove(group.title)) {

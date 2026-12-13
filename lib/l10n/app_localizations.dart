@@ -383,6 +383,18 @@ abstract class AppLocalizations {
   /// **'No matching foods'**
   String get foodSearchNoResults;
 
+  /// No description provided for @showOnlySelectedFoods.
+  ///
+  /// In en, this message translates to:
+  /// **'Show only selected foods'**
+  String get showOnlySelectedFoods;
+
+  /// No description provided for @noSelectedFoods.
+  ///
+  /// In en, this message translates to:
+  /// **'No foods selected yet'**
+  String get noSelectedFoods;
+
   /// No description provided for @dislikedTitle.
   ///
   /// In en, this message translates to:
