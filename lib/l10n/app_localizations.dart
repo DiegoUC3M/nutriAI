@@ -1216,6 +1216,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Retry'**
   String get retryCatalog;
+
+  /// No description provided for @markMealCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark meal as eaten'**
+  String get markMealCompleted;
+
+  /// No description provided for @unmarkMealCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmark meal as eaten'**
+  String get unmarkMealCompleted;
+
+  /// No description provided for @mealsCompletedProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{completed} / {total} meals completed'**
+  String mealsCompletedProgress(int completed, int total);
+
+  /// No description provided for @consumedCaloriesProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{consumed} / {total} kcal eaten'**
+  String consumedCaloriesProgress(int consumed, int total);
 }
 
 class _AppLocalizationsDelegate

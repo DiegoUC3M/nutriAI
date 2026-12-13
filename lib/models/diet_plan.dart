@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'food.dart';
 import 'recipe.dart';
 
@@ -196,4 +198,15 @@ class DietDay {
         .map((m) => Meal.fromJson(m as Map<String, dynamic>))
         .toList(),
   );
+}
+
+/// Stable hash of a meal plan used to bind persisted checklist progress
+/// (shopping items and completed meals) to the current plan.
+String dietPlanSignature(List<DietDay> days) {
+  final json = jsonEncode(days.map((d) => d.toJson()).toList());
+  var hash = 0x811c9dc5;
+  for (final unit in utf8.encode(json)) {
+    hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+  }
+  return hash.toRadixString(16);
 }

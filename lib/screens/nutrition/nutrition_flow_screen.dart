@@ -207,6 +207,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('saved_diet');
     await prefs.remove(StepShoppingList.checkedItemsPrefsKey);
+    await prefs.remove(StepDietResult.completedMealsPrefsKey);
   }
 
   /// [reviewPreferences] is set when the plan cannot be regenerated as is
@@ -631,6 +632,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
         replacement,
         config,
         (l10n) => l10n.mealRegenerated(mealLabel),
+        replacedMealIndex: mealIndex,
       );
     } finally {
       _isRegeneratingDay = false;
@@ -642,14 +644,21 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     int dayIndex,
     DietDay replacement,
     MealPlanConfig config,
-    String Function(AppLocalizations l10n) message,
-  ) async {
+    String Function(AppLocalizations l10n) message, {
+    int? replacedMealIndex,
+  }) async {
     final updated = List<DietDay>.of(currentDiet);
     updated[dayIndex] = replacement;
     await _saveDiet(updated, config);
     await StepShoppingList.preserveUnchangedCheckedItems(
       previousDiet: currentDiet,
       updatedDiet: updated,
+    );
+    await StepDietResult.preserveUnchangedCompletedMeals(
+      previousDiet: currentDiet,
+      updatedDiet: updated,
+      replacedDayIndex: dayIndex,
+      replacedMealIndex: replacedMealIndex,
     );
     if (!mounted || !identical(_dietResult, currentDiet)) return;
     setState(() {

@@ -644,4 +644,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get retryCatalog => 'Retry';
+
+  @override
+  String get markMealCompleted => 'Mark meal as eaten';
+
+  @override
+  String get unmarkMealCompleted => 'Unmark meal as eaten';
+
+  @override
+  String mealsCompletedProgress(int completed, int total) {
+    return '$completed / $total meals completed';
+  }
+
+  @override
+  String consumedCaloriesProgress(int consumed, int total) {
+    return '$consumed / $total kcal eaten';
+  }
 }
