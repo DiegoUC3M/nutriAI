@@ -201,5 +201,9 @@
   "reviewSavedPreferences": "Esta dieta antigua no guardaba tus preferencias. Revísalas antes de generar nuevos platos.",
   "loadingCatalog": "Cargando el catálogo de platos...",
   "catalogLoadFailed": "No se ha podido abrir el catálogo local. Vuelve a intentarlo.",
-  "retryCatalog": "Reintentar"
+  "retryCatalog": "Reintentar",
+  "markMealCompleted": "Marcar comida como hecha",
+  "unmarkMealCompleted": "Desmarcar comida",
+  "mealsCompletedProgress": "{completed} / {total} comidas completadas",
+  "consumedCaloriesProgress": "{consumed} / {total} kcal consumidas"
 }

@@ -255,5 +255,11 @@
   "@noCompatibleRecipesFor": {"placeholders": {"meals": {"type": "String"}}},
   "loadingCatalog": "Loading the dish catalog...",
   "catalogLoadFailed": "The local catalog could not be opened. Please try again.",
-  "retryCatalog": "Retry"
+  "retryCatalog": "Retry",
+  "markMealCompleted": "Mark meal as eaten",
+  "unmarkMealCompleted": "Unmark meal as eaten",
+  "mealsCompletedProgress": "{completed} / {total} meals completed",
+  "@mealsCompletedProgress": {"placeholders": {"completed": {"type": "int"}, "total": {"type": "int"}}},
+  "consumedCaloriesProgress": "{consumed} / {total} kcal eaten",
+  "@consumedCaloriesProgress": {"placeholders": {"consumed": {"type": "int"}, "total": {"type": "int"}}}
 }

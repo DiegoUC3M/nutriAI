@@ -26,7 +26,7 @@ class StepShoppingList extends StatefulWidget {
     if (saved == null) return;
     try {
       final data = jsonDecode(saved) as Map<String, dynamic>;
-      if (data['diet'] != _StepShoppingListState._signatureOf(previousDiet)) {
+      if (data['diet'] != dietPlanSignature(previousDiet)) {
         return;
       }
       final prevAgg = _itemsById(previousDiet);
@@ -45,7 +45,7 @@ class StepShoppingList extends StatefulWidget {
         await prefs.setString(
           checkedItemsPrefsKey,
           jsonEncode({
-            'diet': _StepShoppingListState._signatureOf(updatedDiet),
+            'diet': dietPlanSignature(updatedDiet),
             'checked': preserved,
           }),
         );
@@ -104,17 +104,8 @@ class _StepShoppingListState extends State<StepShoppingList> {
     _shoppingList = buildShoppingList(widget.dietDays!);
     _totalItems =
         _shoppingList!.values.fold<int>(0, (s, l) => s + l.length);
-    _dietSignature = _signatureOf(widget.dietDays!);
+    _dietSignature = dietPlanSignature(widget.dietDays!);
     _restoreCheckedItems(_dietSignature!);
-  }
-
-  static String _signatureOf(List<DietDay> days) {
-    final json = jsonEncode(days.map((d) => d.toJson()).toList());
-    var hash = 0x811c9dc5;
-    for (final unit in utf8.encode(json)) {
-      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
-    }
-    return hash.toRadixString(16);
   }
 
   Future<void> _restoreCheckedItems(String signature) async {

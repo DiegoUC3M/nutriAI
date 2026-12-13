@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
 import '../../../services/ad_service.dart';
@@ -33,12 +36,94 @@ class StepDietResult extends StatefulWidget {
     required this.onGoToShoppingList,
   });
 
+  static const completedMealsPrefsKey = 'diet_completed_meals';
+
+  static int _migrationGeneration = 0;
+
+  static Future<void> clearCompletedMeals() async {
+    _migrationGeneration++;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(completedMealsPrefsKey);
+  }
+
+  static String mealCompletionKey(int dayIndex, int mealIndex) =>
+      '$dayIndex:$mealIndex';
+
+  static (int, int)? _parseMealKey(String key) {
+    final parts = key.split(':');
+    if (parts.length != 2) return null;
+    final dayIndex = int.tryParse(parts[0]);
+    final mealIndex = int.tryParse(parts[1]);
+    if (dayIndex == null || mealIndex == null) return null;
+    return (dayIndex, mealIndex);
+  }
+
+  /// Keeps meal checkmarks for untouched days (and untouched meals on a
+  /// single-meal swap) after part of the plan is regenerated.
+  static Future<void> preserveUnchangedCompletedMeals({
+    required List<DietDay> previousDiet,
+    required List<DietDay> updatedDiet,
+    required int replacedDayIndex,
+    int? replacedMealIndex,
+  }) async {
+    _migrationGeneration++;
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(completedMealsPrefsKey);
+    if (saved == null) return;
+    try {
+      final previousSignature = dietPlanSignature(previousDiet);
+      final updatedSignature = dietPlanSignature(updatedDiet);
+      final data = jsonDecode(saved) as Map<String, dynamic>;
+      if (data['diet'] != previousSignature) {
+        return;
+      }
+      final preserved = <String>[];
+      for (final rawKey in (data['completed'] as List).cast<String>()) {
+        final parsed = _parseMealKey(rawKey);
+        if (parsed == null) continue;
+        final (dayIndex, mealIndex) = parsed;
+        if (dayIndex < 0 || dayIndex >= updatedDiet.length) continue;
+        if (mealIndex < 0 || mealIndex >= updatedDiet[dayIndex].meals.length) {
+          continue;
+        }
+        if (dayIndex == replacedDayIndex &&
+            (replacedMealIndex == null || mealIndex == replacedMealIndex)) {
+          continue;
+        }
+        preserved.add(mealCompletionKey(dayIndex, mealIndex));
+      }
+      if (preserved.isEmpty) {
+        await prefs.remove(completedMealsPrefsKey);
+      } else {
+        await prefs.setString(
+          completedMealsPrefsKey,
+          jsonEncode({
+            'diet': updatedSignature,
+            'completed': preserved,
+          }),
+        );
+      }
+    } catch (e) {
+      debugPrint('Error preserving completed meals: $e');
+    }
+  }
+
   @override
   State<StepDietResult> createState() => _StepDietResultState();
 }
 
 class _StepDietResultState extends State<StepDietResult> {
   int _selectedDay = 0;
+  final Set<String> _completedMeals = {};
+  String? _dietSignature;
+  int _dietGeneration = StepDietResult._migrationGeneration;
+  int _saveSeq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncCompletedMeals();
+  }
 
   @override
   void didUpdateWidget(covariant StepDietResult oldWidget) {
@@ -48,6 +133,100 @@ class _StepDietResultState extends State<StepDietResult> {
     if (oldWidget.dietDays == null && widget.dietDays != null) {
       _selectedDay = 0;
     }
+    if (widget.dietDays != oldWidget.dietDays) {
+      _syncCompletedMeals();
+    }
+  }
+
+  void _syncCompletedMeals() {
+    _completedMeals.clear();
+    _dietSignature = null;
+    _dietGeneration = StepDietResult._migrationGeneration;
+    final days = widget.dietDays;
+    if (days == null || days.isEmpty) return;
+    final signature = dietPlanSignature(days);
+    _dietSignature = signature;
+    _restoreCompletedMeals(signature, days);
+  }
+
+  Future<void> _restoreCompletedMeals(
+    String signature,
+    List<DietDay> days,
+  ) async {
+    final generation = _dietGeneration;
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(StepDietResult.completedMealsPrefsKey);
+    if (saved == null ||
+        !mounted ||
+        signature != _dietSignature ||
+        generation != StepDietResult._migrationGeneration) {
+      return;
+    }
+    try {
+      final data = jsonDecode(saved) as Map<String, dynamic>;
+      if (data['diet'] != signature) return;
+      final restored = <String>[];
+      for (final rawKey in (data['completed'] as List).cast<String>()) {
+        final parsed = StepDietResult._parseMealKey(rawKey);
+        if (parsed == null) continue;
+        final (dayIndex, mealIndex) = parsed;
+        if (dayIndex < 0 || dayIndex >= days.length) continue;
+        if (mealIndex < 0 || mealIndex >= days[dayIndex].meals.length) continue;
+        restored.add(StepDietResult.mealCompletionKey(dayIndex, mealIndex));
+      }
+      if (restored.isEmpty) return;
+      setState(() => _completedMeals.addAll(restored));
+    } catch (e) {
+      debugPrint('Error loading completed meals: $e');
+    }
+  }
+
+  Future<void> _saveCompletedMeals() async {
+    final signature = _dietSignature;
+    final generation = _dietGeneration;
+    if (signature == null || generation != StepDietResult._migrationGeneration) {
+      return;
+    }
+    final seq = ++_saveSeq;
+    final completed = _completedMeals.toList();
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted ||
+        seq != _saveSeq ||
+        signature != _dietSignature ||
+        generation != StepDietResult._migrationGeneration) {
+      return;
+    }
+    if (completed.isEmpty) {
+      await prefs.remove(StepDietResult.completedMealsPrefsKey);
+    } else {
+      await prefs.setString(
+        StepDietResult.completedMealsPrefsKey,
+        jsonEncode({'diet': signature, 'completed': completed}),
+      );
+    }
+  }
+
+  void _toggleMealCompleted(int dayIndex, int mealIndex) {
+    final key = StepDietResult.mealCompletionKey(dayIndex, mealIndex);
+    setState(() {
+      if (!_completedMeals.remove(key)) {
+        _completedMeals.add(key);
+      }
+    });
+    _saveCompletedMeals();
+  }
+
+  bool _isMealCompleted(int dayIndex, int mealIndex) =>
+      _completedMeals.contains(
+        StepDietResult.mealCompletionKey(dayIndex, mealIndex),
+      );
+
+  bool _isDayCompleted(int dayIndex, DietDay day) {
+    if (day.meals.isEmpty) return false;
+    for (var i = 0; i < day.meals.length; i++) {
+      if (!_isMealCompleted(dayIndex, i)) return false;
+    }
+    return true;
   }
 
   String _formatDayPlan(DietDay day, String heading, Locale locale) {
@@ -166,6 +345,7 @@ class _StepDietResultState extends State<StepDietResult> {
             itemCount: days.length,
             itemBuilder: (context, index) {
               final isSelected = index == _selectedDay;
+              final isDayCompleted = _isDayCompleted(index, days[index]);
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 child: GestureDetector(
@@ -182,21 +362,38 @@ class _StepDietResultState extends State<StepDietResult> {
                       border: Border.all(
                         color: isSelected
                             ? AppColors.primary
-                            : AppColors.surfaceLight,
+                            : isDayCompleted
+                                ? AppColors.secondary.withValues(alpha: 0.5)
+                                : AppColors.surfaceLight,
                       ),
                     ),
                     child: Center(
-                      child: Text(
-                        l10n.dayN(index + 1),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: isSelected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: isSelected
-                              ? Colors.white
-                              : AppColors.textSecondary,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isDayCompleted) ...[
+                            Icon(
+                              Icons.check_circle,
+                              size: 14,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppColors.secondary,
+                            ),
+                            const SizedBox(width: 5),
+                          ],
+                          Text(
+                            l10n.dayN(index + 1),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -225,41 +422,68 @@ class _StepDietResultState extends State<StepDietResult> {
             itemCount: currentDay.meals.length + 1,
             itemBuilder: (context, index) {
               if (index == 0) {
-                return Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 8,
-                    children: [
-                      if (days.length > 1)
-                        TextButton.icon(
-                          onPressed: () => _showPlanOverview(days, config),
-                          icon: const Icon(Icons.bar_chart, size: 18),
-                          label: Text(l10n.planOverview),
-                        ),
-                      if (widget.onRegenerateDay != null)
-                        TextButton.icon(
-                          onPressed: () =>
-                              widget.onRegenerateDay!(_selectedDay),
-                          icon: const Icon(Icons.autorenew, size: 18),
-                          label: Text(l10n.regenerateDay),
-                        ),
-                      TextButton.icon(
-                        onPressed: () => _copyPlan(
-                          [currentDay],
-                          firstDayNumber: _selectedDay + 1,
-                        ),
-                        icon: const Icon(Icons.copy_outlined, size: 18),
-                        label: Text(l10n.copyDayPlan),
+                var completedCount = 0;
+                var consumedCalories = 0;
+                for (var i = 0; i < currentDay.meals.length; i++) {
+                  if (_isMealCompleted(_selectedDay, i)) {
+                    completedCount++;
+                    consumedCalories += currentDay.meals[i].totalCalories;
+                  }
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        children: [
+                          if (days.length > 1)
+                            TextButton.icon(
+                              onPressed: () =>
+                                  _showPlanOverview(days, config),
+                              icon: const Icon(Icons.bar_chart, size: 18),
+                              label: Text(l10n.planOverview),
+                            ),
+                          if (widget.onRegenerateDay != null)
+                            TextButton.icon(
+                              onPressed: () =>
+                                  widget.onRegenerateDay!(_selectedDay),
+                              icon: const Icon(Icons.autorenew, size: 18),
+                              label: Text(l10n.regenerateDay),
+                            ),
+                          TextButton.icon(
+                            onPressed: () => _copyPlan(
+                              [currentDay],
+                              firstDayNumber: _selectedDay + 1,
+                            ),
+                            icon: const Icon(Icons.copy_outlined, size: 18),
+                            label: Text(l10n.copyDayPlan),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                    if (completedCount > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _DayCompletionBar(
+                          completedCount: completedCount,
+                          totalCount: currentDay.meals.length,
+                          consumedCalories: consumedCalories,
+                          totalCalories: currentDay.totalCalories,
+                        ),
+                      ),
+                  ],
                 );
               }
               final mealIndex = index - 1;
               final onRegenerateMeal = widget.onRegenerateMeal;
               return _MealCard(
                 meal: currentDay.meals[mealIndex],
+                isCompleted: _isMealCompleted(_selectedDay, mealIndex),
+                onToggleCompleted: () =>
+                    _toggleMealCompleted(_selectedDay, mealIndex),
                 onSwap: onRegenerateMeal == null
                     ? null
                     : () => onRegenerateMeal(_selectedDay, mealIndex),
@@ -583,11 +807,93 @@ class _MacroBadge extends StatelessWidget {
   }
 }
 
+class _DayCompletionBar extends StatelessWidget {
+  final int completedCount;
+  final int totalCount;
+  final int consumedCalories;
+  final int totalCalories;
+
+  const _DayCompletionBar({
+    required this.completedCount,
+    required this.totalCount,
+    required this.consumedCalories,
+    required this.totalCalories,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final progress = totalCount > 0 ? completedCount / totalCount : 0.0;
+    final isComplete = completedCount == totalCount && totalCount > 0;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isComplete
+              ? AppColors.secondary.withValues(alpha: 0.4)
+              : AppColors.surfaceLight,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 2,
+            children: [
+              Text(
+                l10n.mealsCompletedProgress(completedCount, totalCount),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: isComplete
+                      ? AppColors.secondary
+                      : AppColors.textPrimary,
+                ),
+              ),
+              Text(
+                l10n.consumedCaloriesProgress(consumedCalories, totalCalories),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: progress,
+              backgroundColor: AppColors.surfaceLight,
+              valueColor: AlwaysStoppedAnimation(
+                isComplete ? AppColors.success : AppColors.secondary,
+              ),
+              minHeight: 5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MealCard extends StatelessWidget {
   final Meal meal;
+  final bool isCompleted;
+  final VoidCallback? onToggleCompleted;
   final VoidCallback? onSwap;
 
-  const _MealCard({required this.meal, this.onSwap});
+  const _MealCard({
+    required this.meal,
+    this.isCompleted = false,
+    this.onToggleCompleted,
+    this.onSwap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -595,26 +901,62 @@ class _MealCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     // Fat initial in the user's language: "F" (Fat) or "G" (Grasa).
     final fatShort = l10n.fatLabel.substring(0, 1);
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: isCompleted
+            ? AppColors.secondary.withValues(alpha: 0.06)
+            : AppColors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.surfaceLight),
+        border: Border.all(
+          color: isCompleted
+              ? AppColors.secondary.withValues(alpha: 0.4)
+              : AppColors.surfaceLight,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
+              if (onToggleCompleted != null)
+                Semantics(
+                  checked: isCompleted,
+                  child: IconButton(
+                    onPressed: onToggleCompleted,
+                    icon: Icon(
+                      isCompleted
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      size: 22,
+                    ),
+                    tooltip: isCompleted
+                        ? l10n.unmarkMealCompleted
+                        : l10n.markMealCompleted,
+                    color: isCompleted
+                        ? AppColors.secondary
+                        : AppColors.textMuted,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.only(right: 6),
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                  ),
+                ),
               Expanded(
                 child: Text(
                   tr(meal.name, locale),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+                    color: isCompleted
+                        ? AppColors.textSecondary
+                        : AppColors.textPrimary,
+                    decoration:
+                        isCompleted ? TextDecoration.lineThrough : null,
                   ),
                 ),
               ),

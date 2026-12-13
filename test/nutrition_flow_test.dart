@@ -27,6 +27,361 @@ void main() {
   useTestCatalog();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  group('Meal completion tracking', () {
+    const days = [
+      DietDay(
+        dayNumber: 1,
+        meals: [
+          Meal(
+            name: 'Desayuno',
+            items: [MealItem('Avena', 50, 20, 10, 400)],
+          ),
+          Meal(
+            name: 'Almuerzo',
+            items: [MealItem('Pollo', 60, 45, 15, 600)],
+          ),
+        ],
+      ),
+      DietDay(
+        dayNumber: 2,
+        meals: [
+          Meal(
+            name: 'Desayuno',
+            items: [MealItem('Huevos', 10, 30, 20, 340)],
+          ),
+        ],
+      ),
+    ];
+
+    for (final (language, markTooltip, unmarkTooltip, progress1, kcal1, progress2, kcal2) in [
+      (
+        'en',
+        'Mark meal as eaten',
+        'Unmark meal as eaten',
+        '1 / 2 meals completed',
+        '400 / 1000 kcal eaten',
+        '2 / 2 meals completed',
+        '1000 / 1000 kcal eaten',
+      ),
+      (
+        'es',
+        'Marcar comida como hecha',
+        'Desmarcar comida',
+        '1 / 2 comidas completadas',
+        '400 / 1000 kcal consumidas',
+        '2 / 2 comidas completadas',
+        '1000 / 1000 kcal consumidas',
+      ),
+    ]) {
+      testWidgets('tracks eaten meals, calories and day completion ($language)', (
+        tester,
+      ) async {
+        _phoneSize(tester, width: 360);
+        await tester.pumpWidget(
+          _app(
+            StepDietResult(
+              dietDays: days,
+              isGenerating: false,
+              onRegenerate: () {},
+              onNewDiet: null,
+              onGoToShoppingList: () {},
+            ),
+            language: language,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(progress1), findsNothing);
+        expect(find.byTooltip(markTooltip), findsNWidgets(2));
+
+        await tester.tap(find.byTooltip(markTooltip).first);
+        await tester.pumpAndSettle();
+
+        expect(find.text(progress1), findsOneWidget);
+        expect(find.text(kcal1), findsOneWidget);
+        expect(find.byTooltip(unmarkTooltip), findsOneWidget);
+
+        await tester.tap(find.byTooltip(markTooltip).first);
+        await tester.pumpAndSettle();
+
+        expect(find.text(progress2), findsOneWidget);
+        expect(find.text(kcal2), findsOneWidget);
+        expect(find.byTooltip(unmarkTooltip), findsNWidgets(2));
+        // Day 1 chip shows completion check icon once all meals are eaten.
+        expect(find.byIcon(Icons.check_circle), findsNWidgets(3));
+
+        // Unmarking restores incomplete state.
+        await tester.tap(find.byTooltip(unmarkTooltip).first);
+        await tester.pumpAndSettle();
+        expect(find.text(progress1), findsOneWidget);
+        expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      });
+    }
+
+    testWidgets('persists completed meals for the same plan only', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: days,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: null,
+            onGoToShoppingList: () {},
+          ),
+          language: 'en',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Mark meal as eaten').first);
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 2 meals completed'), findsOneWidget);
+
+      // Reopen with the exact same plan: checkmark is restored.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: days,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: null,
+            onGoToShoppingList: () {},
+          ),
+          language: 'en',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 2 meals completed'), findsOneWidget);
+
+      // A different plan does not inherit old checkmarks.
+      const otherDays = [
+        DietDay(
+          dayNumber: 1,
+          meals: [
+            Meal(
+              name: 'Desayuno',
+              items: [MealItem('Tostadas', 40, 15, 5, 265)],
+            ),
+          ],
+        ),
+      ];
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: otherDays,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: null,
+            onGoToShoppingList: () {},
+          ),
+          language: 'en',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Unmark meal as eaten'), findsNothing);
+    });
+
+    test('preserveUnchangedCompletedMeals resets only the replaced meal or day', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        StepDietResult.completedMealsPrefsKey,
+        jsonEncode({
+          'diet': dietPlanSignature(days),
+          'completed': ['0:0', '0:1', '1:0'],
+        }),
+      );
+
+      final swappedMealDiet = [
+        DietDay(
+          dayNumber: 1,
+          meals: [
+            const Meal(
+              name: 'Desayuno',
+              items: [MealItem('Yogur', 20, 20, 5, 205)],
+            ),
+            days[0].meals[1],
+          ],
+        ),
+        days[1],
+      ];
+      await StepDietResult.preserveUnchangedCompletedMeals(
+        previousDiet: days,
+        updatedDiet: swappedMealDiet,
+        replacedDayIndex: 0,
+        replacedMealIndex: 0,
+      );
+      final afterMealSwap =
+          jsonDecode(prefs.getString(StepDietResult.completedMealsPrefsKey)!)
+              as Map<String, dynamic>;
+      expect(afterMealSwap['diet'], dietPlanSignature(swappedMealDiet));
+      expect(afterMealSwap['completed'], ['0:1', '1:0']);
+
+      final regeneratedDayDiet = [
+        const DietDay(
+          dayNumber: 1,
+          meals: [
+            Meal(
+              name: 'Desayuno',
+              items: [MealItem('Tortitas', 45, 25, 8, 352)],
+            ),
+          ],
+        ),
+        days[1],
+      ];
+      await StepDietResult.preserveUnchangedCompletedMeals(
+        previousDiet: swappedMealDiet,
+        updatedDiet: regeneratedDayDiet,
+        replacedDayIndex: 0,
+      );
+      final afterDayRegen =
+          jsonDecode(prefs.getString(StepDietResult.completedMealsPrefsKey)!)
+              as Map<String, dynamic>;
+      expect(afterDayRegen['diet'], dietPlanSignature(regeneratedDayDiet));
+      expect(afterDayRegen['completed'], ['1:0']);
+    });
+
+    testWidgets('stale toggle after migration does not overwrite migrated progress', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: days,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: null,
+            onGoToShoppingList: () {},
+          ),
+          language: 'en',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Mark both meals on Day 1.
+      await tester.tap(find.byTooltip('Mark meal as eaten').first);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byTooltip('Mark meal as eaten'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.byTooltip('Mark meal as eaten').first);
+      await tester.pumpAndSettle();
+
+      // Migrate storage to an updated diet before the widget receives it.
+      final swappedDiet = [
+        DietDay(
+          dayNumber: 1,
+          meals: [
+            const Meal(
+              name: 'Desayuno',
+              items: [MealItem('Yogur', 20, 20, 5, 205)],
+            ),
+            days[0].meals[1],
+          ],
+        ),
+        days[1],
+      ];
+      await StepDietResult.preserveUnchangedCompletedMeals(
+        previousDiet: days,
+        updatedDiet: swappedDiet,
+        replacedDayIndex: 0,
+        replacedMealIndex: 0,
+      );
+
+      // A late tap on the old widget before didUpdateWidget must not overwrite
+      // the migrated signature with the previous one.
+      await tester.tap(find.byTooltip('Unmark meal as eaten').last);
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: swappedDiet,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: null,
+            onGoToShoppingList: () {},
+          ),
+          language: 'en',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 / 2 meals completed'), findsOneWidget);
+      expect(find.text('600 / 805 kcal eaten'), findsOneWidget);
+    });
+
+    testWidgets('regenerating the full plan clears completed meals', (
+      tester,
+    ) async {
+      const config = MealPlanConfig(
+        targetProtein: 140,
+        targetCarbs: 180,
+        targetFat: 60,
+        days: 1,
+        mealsPerDay: 3,
+        varietyLevel: 'medium',
+        favorites: {},
+        disliked: {},
+        allergies: {},
+      );
+      final initialDiet = MealPlanner.generate(config);
+      SharedPreferences.setMockInitialValues({
+        'saved_diet': jsonEncode({
+          'schemaVersion': 2,
+          'config': config.toJson(),
+          'days': initialDiet.map((d) => d.toJson()).toList(),
+        }),
+        StepDietResult.completedMealsPrefsKey: jsonEncode({
+          'diet': dietPlanSignature(initialDiet),
+          'completed': [StepDietResult.mealCompletionKey(0, 0)],
+        }),
+      });
+
+      await tester.pumpWidget(_app(const NutritionFlowScreen(), language: 'en'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 / 3 meals completed'), findsOneWidget);
+
+      await tester.tap(find.text('Regenerate'));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(StepDietResult.completedMealsPrefsKey), isNull);
+      expect(find.textContaining('meals completed'), findsNothing);
+    });
+
+    testWidgets('discarding saved plan clears completed meals', (tester) async {
+      final savedList = days.map((d) => d.toJson()).toList();
+      SharedPreferences.setMockInitialValues({
+        'saved_diet': jsonEncode(savedList),
+        StepDietResult.completedMealsPrefsKey: jsonEncode({
+          'diet': dietPlanSignature(days),
+          'completed': ['0:0'],
+        }),
+      });
+      await _openSavedPlan(tester);
+      expect(find.text('1 / 2 meals completed'), findsOneWidget);
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(NutritionFlowScreen)),
+      )!;
+      await tester.tap(find.text(l10n.restartFlow));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.discardPlanAction));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(StepDietResult.completedMealsPrefsKey), isNull);
+    });
+  });
+
   group('Plan nutrition overview', () {
     const days = [
       DietDay(
