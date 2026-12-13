@@ -243,6 +243,78 @@ void main() {
       expect(afterDayRegen['completed'], ['1:0']);
     });
 
+    testWidgets('stale toggle after migration does not overwrite migrated progress', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: days,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: null,
+            onGoToShoppingList: () {},
+          ),
+          language: 'en',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Mark both meals on Day 1.
+      await tester.tap(find.byTooltip('Mark meal as eaten').first);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byTooltip('Mark meal as eaten'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.byTooltip('Mark meal as eaten').first);
+      await tester.pumpAndSettle();
+
+      // Migrate storage to an updated diet before the widget receives it.
+      final swappedDiet = [
+        DietDay(
+          dayNumber: 1,
+          meals: [
+            const Meal(
+              name: 'Desayuno',
+              items: [MealItem('Yogur', 20, 20, 5, 205)],
+            ),
+            days[0].meals[1],
+          ],
+        ),
+        days[1],
+      ];
+      await StepDietResult.preserveUnchangedCompletedMeals(
+        previousDiet: days,
+        updatedDiet: swappedDiet,
+        replacedDayIndex: 0,
+        replacedMealIndex: 0,
+      );
+
+      // A late tap on the old widget before didUpdateWidget must not overwrite
+      // the migrated signature with the previous one.
+      await tester.tap(find.byTooltip('Unmark meal as eaten').last);
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: swappedDiet,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: null,
+            onGoToShoppingList: () {},
+          ),
+          language: 'en',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 / 2 meals completed'), findsOneWidget);
+      expect(find.text('600 / 805 kcal eaten'), findsOneWidget);
+    });
+
     testWidgets('discarding saved plan clears completed meals', (tester) async {
       final savedList = days.map((d) => d.toJson()).toList();
       SharedPreferences.setMockInitialValues({

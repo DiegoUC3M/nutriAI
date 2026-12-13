@@ -207,7 +207,7 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('saved_diet');
     await prefs.remove(StepShoppingList.checkedItemsPrefsKey);
-    await prefs.remove(StepDietResult.completedMealsPrefsKey);
+    await StepDietResult.clearCompletedMeals();
   }
 
   /// [reviewPreferences] is set when the plan cannot be regenerated as is

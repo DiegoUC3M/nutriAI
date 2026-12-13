@@ -38,6 +38,14 @@ class StepDietResult extends StatefulWidget {
 
   static const completedMealsPrefsKey = 'diet_completed_meals';
 
+  static int _migrationGeneration = 0;
+
+  static Future<void> clearCompletedMeals() async {
+    _migrationGeneration++;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(completedMealsPrefsKey);
+  }
+
   static String mealCompletionKey(int dayIndex, int mealIndex) =>
       '$dayIndex:$mealIndex';
 
@@ -58,12 +66,15 @@ class StepDietResult extends StatefulWidget {
     required int replacedDayIndex,
     int? replacedMealIndex,
   }) async {
+    _migrationGeneration++;
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(completedMealsPrefsKey);
     if (saved == null) return;
     try {
+      final previousSignature = dietPlanSignature(previousDiet);
+      final updatedSignature = dietPlanSignature(updatedDiet);
       final data = jsonDecode(saved) as Map<String, dynamic>;
-      if (data['diet'] != dietPlanSignature(previousDiet)) {
+      if (data['diet'] != previousSignature) {
         return;
       }
       final preserved = <String>[];
@@ -87,7 +98,7 @@ class StepDietResult extends StatefulWidget {
         await prefs.setString(
           completedMealsPrefsKey,
           jsonEncode({
-            'diet': dietPlanSignature(updatedDiet),
+            'diet': updatedSignature,
             'completed': preserved,
           }),
         );
@@ -105,6 +116,8 @@ class _StepDietResultState extends State<StepDietResult> {
   int _selectedDay = 0;
   final Set<String> _completedMeals = {};
   String? _dietSignature;
+  int _dietGeneration = StepDietResult._migrationGeneration;
+  int _saveSeq = 0;
 
   @override
   void initState() {
@@ -128,6 +141,7 @@ class _StepDietResultState extends State<StepDietResult> {
   void _syncCompletedMeals() {
     _completedMeals.clear();
     _dietSignature = null;
+    _dietGeneration = StepDietResult._migrationGeneration;
     final days = widget.dietDays;
     if (days == null || days.isEmpty) return;
     final signature = dietPlanSignature(days);
@@ -139,9 +153,15 @@ class _StepDietResultState extends State<StepDietResult> {
     String signature,
     List<DietDay> days,
   ) async {
+    final generation = _dietGeneration;
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(StepDietResult.completedMealsPrefsKey);
-    if (saved == null || !mounted || signature != _dietSignature) return;
+    if (saved == null ||
+        !mounted ||
+        signature != _dietSignature ||
+        generation != StepDietResult._migrationGeneration) {
+      return;
+    }
     try {
       final data = jsonDecode(saved) as Map<String, dynamic>;
       if (data['diet'] != signature) return;
@@ -163,9 +183,19 @@ class _StepDietResultState extends State<StepDietResult> {
 
   Future<void> _saveCompletedMeals() async {
     final signature = _dietSignature;
-    if (signature == null) return;
+    final generation = _dietGeneration;
+    if (signature == null || generation != StepDietResult._migrationGeneration) {
+      return;
+    }
+    final seq = ++_saveSeq;
     final completed = _completedMeals.toList();
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted ||
+        seq != _saveSeq ||
+        signature != _dietSignature ||
+        generation != StepDietResult._migrationGeneration) {
+      return;
+    }
     if (completed.isEmpty) {
       await prefs.remove(StepDietResult.completedMealsPrefsKey);
     } else {
