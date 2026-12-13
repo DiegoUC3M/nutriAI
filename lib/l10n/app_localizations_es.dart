@@ -167,6 +167,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get foodSearchNoResults => 'No se encontraron alimentos';
 
   @override
+  String get showOnlySelectedFoods =>
+      'Mostrar solo los alimentos seleccionados';
+
+  @override
+  String get noSelectedFoods => 'Aún no hay alimentos seleccionados';
+
+  @override
   String get dislikedTitle => '¿Qué no te gusta?';
 
   @override
