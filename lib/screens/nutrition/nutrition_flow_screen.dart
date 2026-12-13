@@ -678,11 +678,12 @@ class _NutritionFlowScreenState extends State<NutritionFlowScreen> {
       _generationError = null;
     });
 
-    Future.delayed(const Duration(milliseconds: 500), () {
+    Future.delayed(const Duration(milliseconds: 500), () async {
       if (!mounted) return;
 
       try {
         final result = MealPlanner.generate(config);
+        await StepDietResult.clearCompletedMeals();
 
         if (!mounted) return;
         setState(() {

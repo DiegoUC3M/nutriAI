@@ -315,6 +315,47 @@ void main() {
       expect(find.text('600 / 805 kcal eaten'), findsOneWidget);
     });
 
+    testWidgets('regenerating the full plan clears completed meals', (
+      tester,
+    ) async {
+      const config = MealPlanConfig(
+        targetProtein: 140,
+        targetCarbs: 180,
+        targetFat: 60,
+        days: 1,
+        mealsPerDay: 3,
+        varietyLevel: 'medium',
+        favorites: {},
+        disliked: {},
+        allergies: {},
+      );
+      final initialDiet = MealPlanner.generate(config);
+      SharedPreferences.setMockInitialValues({
+        'saved_diet': jsonEncode({
+          'schemaVersion': 2,
+          'config': config.toJson(),
+          'days': initialDiet.map((d) => d.toJson()).toList(),
+        }),
+        StepDietResult.completedMealsPrefsKey: jsonEncode({
+          'diet': dietPlanSignature(initialDiet),
+          'completed': [StepDietResult.mealCompletionKey(0, 0)],
+        }),
+      });
+
+      await tester.pumpWidget(_app(const NutritionFlowScreen(), language: 'en'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 / 3 meals completed'), findsOneWidget);
+
+      await tester.tap(find.text('Regenerate'));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(StepDietResult.completedMealsPrefsKey), isNull);
+      expect(find.textContaining('meals completed'), findsNothing);
+    });
+
     testWidgets('discarding saved plan clears completed meals', (tester) async {
       final savedList = days.map((d) => d.toJson()).toList();
       SharedPreferences.setMockInitialValues({
