@@ -291,6 +291,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get estimatedCalories => 'ESTIMATED CALORIES';
 
   @override
+  String editMacroTarget(String macro) {
+    return 'Exact target: $macro';
+  }
+
+  @override
+  String get macroTargetGrams => 'Target in grams';
+
+  @override
+  String macroTargetRangeError(int min, int max) {
+    return 'Enter a whole number from $min to $max.';
+  }
+
+  @override
   String get proteinLabel => 'Protein';
 
   @override
