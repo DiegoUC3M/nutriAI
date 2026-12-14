@@ -477,6 +477,96 @@ void main() {
         expect(find.text('1591'), findsOneWidget);
       });
     }
+
+    testWidgets('opens a distant day and reveals its chip and first meal', (
+      tester,
+    ) async {
+      _phoneSize(tester, width: 360);
+      final plan = List.generate(
+        30,
+        (index) => DietDay(
+          dayNumber: index + 1,
+          meals: List.generate(
+            6,
+            (mealIndex) => Meal(
+              name: 'Day ${index + 1} meal ${mealIndex + 1}',
+              items: const [MealItem('Avena', 50, 20, 10, 400)],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: plan,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: null,
+            onGoToShoppingList: () {},
+          ),
+          language: 'en',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final day24 = find.text('Day 24');
+      final meals = find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      );
+      final position = tester.state<ScrollableState>(meals).position;
+      expect(day24.hitTestable(), findsNothing);
+      expect(find.text('Day 1 meal 1').hitTestable(), findsOneWidget);
+      position.jumpTo(16);
+      await tester.pumpAndSettle();
+      expect(position.pixels, 16);
+
+      await tester.tap(find.text('Plan overview'));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      final row = find.descendant(of: dialog, matching: day24);
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+
+      expect(dialog, findsNothing);
+      expect(day24.hitTestable(), findsOneWidget);
+      expect(find.text('Day 24 meal 1').hitTestable(), findsOneWidget);
+      expect(find.text('Day 1 meal 1'), findsNothing);
+      expect(position.pixels, 0);
+    });
+
+    testWidgets('tapping the already-selected day closes the overview', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: days,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: null,
+            onGoToShoppingList: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final day2 = find.text('Día 2');
+      await tester.tap(day2);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Resumen del plan'));
+      await tester.pumpAndSettle();
+
+      final dialog = find.byType(AlertDialog);
+      await tester.tap(find.descendant(of: dialog, matching: day2));
+      await tester.pumpAndSettle();
+
+      expect(dialog, findsNothing);
+      expect(find.text('1591'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('Copy selected day plan', () {

@@ -114,6 +114,8 @@ class StepDietResult extends StatefulWidget {
 
 class _StepDietResultState extends State<StepDietResult> {
   int _selectedDay = 0;
+  final _dayChipKeys = <int, GlobalKey>{};
+  final _mealsScrollController = ScrollController();
   final Set<String> _completedMeals = {};
   String? _dietSignature;
   int _dietGeneration = StepDietResult._migrationGeneration;
@@ -123,6 +125,12 @@ class _StepDietResultState extends State<StepDietResult> {
   void initState() {
     super.initState();
     _syncCompletedMeals();
+  }
+
+  @override
+  void dispose() {
+    _mealsScrollController.dispose();
+    super.dispose();
   }
 
   @override
@@ -266,9 +274,27 @@ class _StepDietResultState extends State<StepDietResult> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _showPlanOverview(List<DietDay> days, MealPlanConfig? config) {
+  void _selectDay(int index) {
+    if (widget.isGenerating || index >= (widget.dietDays?.length ?? 0)) return;
+    setState(() => _selectedDay = index);
+    if (_mealsScrollController.hasClients) {
+      _mealsScrollController.jumpTo(0);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _selectedDay != index) return;
+      final chipContext = _dayChipKeys[index]?.currentContext;
+      if (chipContext != null) {
+        Scrollable.ensureVisible(chipContext, alignment: 0.5);
+      }
+    });
+  }
+
+  Future<void> _showPlanOverview(
+    List<DietDay> days,
+    MealPlanConfig? config,
+  ) async {
     final l10n = AppLocalizations.of(context)!;
-    showDialog<void>(
+    final selected = await showDialog<int>(
       context: context,
       builder: (context) {
         final heading = Theme.of(context).textTheme.titleSmall;
@@ -283,9 +309,39 @@ class _StepDietResultState extends State<StepDietResult> {
               _MacroSummary(days: days, config: config),
               for (var index = 0; index < days.length; index++) ...[
                 const Divider(height: 24),
-                Text(l10n.dayN(index + 1), style: heading),
-                const SizedBox(height: 8),
-                _MacroSummary(days: [days[index]]),
+                Semantics(
+                  button: true,
+                  selected: index == _selectedDay,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => Navigator.pop(context, index),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  l10n.dayN(index + 1),
+                                  style: index == _selectedDay
+                                      ? heading?.copyWith(
+                                          color: AppColors.primaryLight,
+                                        )
+                                      : heading,
+                                ),
+                              ),
+                              const Icon(Icons.chevron_right, size: 18),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          _MacroSummary(days: [days[index]]),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ],
           ),
@@ -306,6 +362,7 @@ class _StepDietResultState extends State<StepDietResult> {
         );
       },
     );
+    if (mounted && selected != null) _selectDay(selected);
   }
 
   @override
@@ -339,67 +396,74 @@ class _StepDietResultState extends State<StepDietResult> {
         // Day selector
         SizedBox(
           height: 56,
-          child: ListView.builder(
+          child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: days.length,
-            itemBuilder: (context, index) {
-              final isSelected = index == _selectedDay;
-              final isDayCompleted = _isDayCompleted(index, days[index]);
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                child: GestureDetector(
-                  onTap: () => setState(() => _selectedDay = index),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected ? AppColors.primary : AppColors.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
+            child: Row(
+              children: List.generate(days.length, (index) {
+                final isSelected = index == _selectedDay;
+                final isDayCompleted = _isDayCompleted(index, days[index]);
+                return Padding(
+                  key: _dayChipKeys.putIfAbsent(index, GlobalKey.new),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
+                  child: GestureDetector(
+                    onTap: () => _selectDay(index),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
                         color: isSelected
                             ? AppColors.primary
-                            : isDayCompleted
-                                ? AppColors.secondary.withValues(alpha: 0.5)
-                                : AppColors.surfaceLight,
+                            : AppColors.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppColors.primary
+                              : isDayCompleted
+                              ? AppColors.secondary.withValues(alpha: 0.5)
+                              : AppColors.surfaceLight,
+                        ),
                       ),
-                    ),
-                    child: Center(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isDayCompleted) ...[
-                            Icon(
-                              Icons.check_circle,
-                              size: 14,
-                              color: isSelected
-                                  ? Colors.white
-                                  : AppColors.secondary,
+                      child: Center(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isDayCompleted) ...[
+                              Icon(
+                                Icons.check_circle,
+                                size: 14,
+                                color: isSelected
+                                    ? Colors.white
+                                    : AppColors.secondary,
+                              ),
+                              const SizedBox(width: 5),
+                            ],
+                            Text(
+                              l10n.dayN(index + 1),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: isSelected
+                                    ? Colors.white
+                                    : AppColors.textSecondary,
+                              ),
                             ),
-                            const SizedBox(width: 5),
                           ],
-                          Text(
-                            l10n.dayN(index + 1),
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: isSelected
-                                  ? Colors.white
-                                  : AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              }),
+            ),
           ),
         ),
 
@@ -418,6 +482,7 @@ class _StepDietResultState extends State<StepDietResult> {
         // Meals
         Expanded(
           child: ListView.builder(
+            controller: _mealsScrollController,
             padding: const EdgeInsets.symmetric(horizontal: 20),
             itemCount: currentDay.meals.length + 1,
             itemBuilder: (context, index) {
