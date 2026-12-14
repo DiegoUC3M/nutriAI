@@ -589,8 +589,64 @@ class _MacroSlider extends StatelessWidget {
     required this.onChanged,
   });
 
+  Future<void> _editTarget(BuildContext context) async {
+    final formKey = GlobalKey<FormState>();
+    final initialValue = value.round().toString();
+    var input = initialValue;
+    final target = await showDialog<int>(
+      context: context,
+      builder: (context) {
+        final l10n = AppLocalizations.of(context)!;
+        final material = MaterialLocalizations.of(context);
+        int? grams() => int.tryParse(input.trim(), radix: 10);
+        void submit() {
+          if (formKey.currentState!.validate()) {
+            Navigator.pop(context, grams()!);
+          }
+        }
+
+        return AlertDialog(
+          title: Text(l10n.editMacroTarget(label)),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              initialValue: initialValue,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: l10n.macroTargetGrams,
+                suffixText: unit,
+                errorMaxLines: 3,
+              ),
+              onChanged: (text) => input = text,
+              onFieldSubmitted: (_) => submit(),
+              validator: (_) {
+                final amount = grams();
+                return amount == null || amount < min || amount > max
+                    ? l10n.macroTargetRangeError(min.round(), max.round())
+                    : null;
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(material.cancelButtonLabel),
+            ),
+            FilledButton(onPressed: submit, child: Text(material.okButtonLabel)),
+          ],
+        );
+      },
+    );
+    if (target != null && context.mounted) {
+      onChanged(target.toDouble());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -610,12 +666,19 @@ class _MacroSlider extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  '${value.round()}$unit',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: color,
+                Tooltip(
+                  message: l10n.editMacroTarget(label),
+                  child: TextButton.icon(
+                    onPressed: () => _editTarget(context),
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: Text('${value.round()} $unit'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: color,
+                      textStyle: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),

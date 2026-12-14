@@ -102,6 +102,20 @@
   "veryActiveActivityDesc": "Very intense exercise or daily physical work",
   "yourCalculatedPlan": "YOUR CALCULATED PLAN",
   "estimatedCalories": "ESTIMATED CALORIES",
+  "editMacroTarget": "Exact target: {macro}",
+  "@editMacroTarget": {
+    "placeholders": {
+      "macro": { "type": "String" }
+    }
+  },
+  "macroTargetGrams": "Target in grams",
+  "macroTargetRangeError": "Enter a whole number from {min} to {max}.",
+  "@macroTargetRangeError": {
+    "placeholders": {
+      "min": { "type": "int" },
+      "max": { "type": "int" }
+    }
+  },
   "proteinLabel": "Protein",
   "carbsLabel": "Carbs",
   "fatLabel": "Fat",

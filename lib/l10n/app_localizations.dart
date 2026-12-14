@@ -623,6 +623,24 @@ abstract class AppLocalizations {
   /// **'ESTIMATED CALORIES'**
   String get estimatedCalories;
 
+  /// No description provided for @editMacroTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact target: {macro}'**
+  String editMacroTarget(String macro);
+
+  /// No description provided for @macroTargetGrams.
+  ///
+  /// In en, this message translates to:
+  /// **'Target in grams'**
+  String get macroTargetGrams;
+
+  /// No description provided for @macroTargetRangeError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number from {min} to {max}.'**
+  String macroTargetRangeError(int min, int max);
+
   /// No description provided for @proteinLabel.
   ///
   /// In en, this message translates to:
