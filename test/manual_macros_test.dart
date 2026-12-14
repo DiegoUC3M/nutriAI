@@ -124,4 +124,62 @@ void main() {
       expect(find.text('$totalCalories kcal'), findsOneWidget);
     });
   }
+
+  testWidgets('Exact macro input can scroll into view above the keyboard', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(640, 300);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: StepMacrosConfig(
+            autoMacros: false,
+            protein: 150,
+            carbs: 250,
+            fat: 70,
+            goal: '',
+            sex: '',
+            autoInputs: const AutoMacroInputs(),
+            activityLevel: '',
+            onAutoMacrosChanged: (_) {},
+            onProteinChanged: (_) {},
+            onCarbsChanged: (_) {},
+            onFatChanged: (_) {},
+            onGoalChanged: (_) {},
+            onSexChanged: (_) {},
+            onAgeChanged: (_) {},
+            onWeightChanged: (_) {},
+            onHeightChanged: (_) {},
+            onActivityChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    final editTarget = find.byTooltip('Exact target: Proteins');
+    await tester.ensureVisible(editTarget);
+    await tester.tap(editTarget);
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 130);
+    await tester.pumpAndSettle();
+
+    final field = find.byType(TextFormField);
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, '173');
+    await tester.pumpAndSettle();
+
+    final typedValue = find.byType(EditableText);
+    expect(tester.widget<EditableText>(typedValue).controller.text, '173');
+    expect(typedValue.hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(typedValue).dy, lessThan(170));
+    expect(tester.takeException(), isNull);
+  });
 }

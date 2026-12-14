@@ -606,6 +606,7 @@ class _MacroSlider extends StatelessWidget {
         }
 
         return AlertDialog(
+          scrollable: true,
           title: Text(l10n.editMacroTarget(label)),
           content: Form(
             key: formKey,
