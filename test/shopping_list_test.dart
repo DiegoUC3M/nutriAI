@@ -621,4 +621,385 @@ void main() {
       expect(find.text('No se pudo copiar la lista de la compra'), findsOneWidget);
     });
   });
+
+  group('Shopping list day-range filter', () {
+    const threeDayDiet = [
+      DietDay(
+        dayNumber: 1,
+        meals: [
+          Meal(
+            name: 'Desayuno',
+            items: [MealItem('Huevos (100g)', 0, 0, 0, 0, grams: 100)],
+          ),
+        ],
+      ),
+      DietDay(
+        dayNumber: 2,
+        meals: [
+          Meal(
+            name: 'Comida',
+            items: [
+              MealItem('Huevos (100g)', 0, 0, 0, 0, grams: 100),
+              MealItem('Arroz (150g)', 0, 0, 0, 0, grams: 150),
+            ],
+          ),
+        ],
+      ),
+      DietDay(
+        dayNumber: 3,
+        meals: [
+          Meal(
+            name: 'Cena',
+            items: [MealItem('Atún (200g)', 0, 0, 0, 0, grams: 200)],
+          ),
+        ],
+      ),
+    ];
+
+    Widget buildList(List<DietDay> diet, {String language = 'es'}) =>
+        MaterialApp(
+          locale: Locale(language),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: StepShoppingList(key: UniqueKey(), dietDays: diet),
+          ),
+        );
+
+    Future<void> selectDropdownDay(
+      WidgetTester tester,
+      Key dropdownKey,
+      String dayText,
+    ) async {
+      await tester.tap(find.byKey(dropdownKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(dayText).last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('hides day-range selector on a single-day plan', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(buildList([threeDayDiet.first]));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('shopping_from_day_dropdown')), findsNothing);
+      expect(find.byKey(const Key('shopping_to_day_dropdown')), findsNothing);
+      expect(find.text('Días a comprar'), findsNothing);
+    });
+
+    testWidgets(
+      'filters quantities by From/To dropdowns, clamps inverted ranges, and resets',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.binding.setSurfaceSize(const Size(420, 1000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(buildList(threeDayDiet));
+        await tester.pumpAndSettle();
+
+        expect(find.text('3 días · 3 ingredientes'), findsOneWidget);
+        expect(find.text('Huevos'), findsOneWidget);
+        expect(find.text('4 unidades'), findsOneWidget);
+        expect(find.text('Arroz'), findsOneWidget);
+        expect(find.text('Atún'), findsOneWidget);
+
+        // Select Days 1–2 (drops Atún from Day 3).
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_to_day_dropdown'),
+          'Día 2',
+        );
+        expect(find.text('2 días · 2 ingredientes'), findsOneWidget);
+        expect(find.text('Huevos'), findsOneWidget);
+        expect(find.text('Arroz'), findsOneWidget);
+        expect(find.text('Atún'), findsNothing);
+
+        // Selecting From = Día 3 while To = Día 2 clamps To up to Día 3.
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_from_day_dropdown'),
+          'Día 3',
+        );
+        expect(find.text('1 día · 1 ingrediente'), findsOneWidget);
+        expect(find.text('Atún'), findsOneWidget);
+        expect(find.text('Huevos'), findsNothing);
+        expect(find.text('Arroz'), findsNothing);
+
+        // Selecting To = Día 1 while From = Día 3 clamps From down to Día 1.
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_to_day_dropdown'),
+          'Día 1',
+        );
+        expect(find.text('1 día · 1 ingrediente'), findsOneWidget);
+        expect(find.text('Huevos'), findsOneWidget);
+        expect(find.text('2 unidades'), findsOneWidget);
+        expect(find.text('Atún'), findsNothing);
+
+        // Reset back to all days.
+        await tester.tap(find.text('Todos'));
+        await tester.pumpAndSettle();
+        expect(find.text('3 días · 3 ingredientes'), findsOneWidget);
+        expect(find.text('Atún'), findsOneWidget);
+      },
+    );
+
+    testWidgets('shows week quick-select chips for plans longer than 7 days', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.binding.setSurfaceSize(const Size(420, 1100));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final tenDayDiet = [
+        for (var day = 1; day <= 7; day++)
+          DietDay(
+            dayNumber: day,
+            meals: const [
+              Meal(
+                name: 'Desayuno',
+                items: [MealItem('Huevos (50g)', 0, 0, 0, 0, grams: 50)],
+              ),
+            ],
+          ),
+        for (var day = 8; day <= 10; day++)
+          DietDay(
+            dayNumber: day,
+            meals: const [
+              Meal(
+                name: 'Cena',
+                items: [MealItem('Atún (100g)', 0, 0, 0, 0, grams: 100)],
+              ),
+            ],
+          ),
+      ];
+
+      await tester.pumpWidget(buildList(tenDayDiet, language: 'en'));
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(ChoiceChip, 'All days'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Week 1'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Week 2'), findsOneWidget);
+      expect(find.text('10 days · 2 ingredients'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Week 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('7 days · 1 ingredient'), findsOneWidget);
+      expect(find.text('Eggs'), findsOneWidget);
+      expect(find.text('Tuna'), findsNothing);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Week 2'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 days · 1 ingredient'), findsOneWidget);
+      expect(find.text('Tuna'), findsOneWidget);
+      expect(find.text('300 g'), findsOneWidget);
+      expect(find.text('Eggs'), findsNothing);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'All days'));
+      await tester.pumpAndSettle();
+      expect(find.text('10 days · 2 ingredients'), findsOneWidget);
+      expect(find.text('Eggs'), findsOneWidget);
+      expect(find.text('Tuna'), findsOneWidget);
+    });
+
+    testWidgets(
+      'keeps and persists checked progress independently per day range',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.binding.setSurfaceSize(const Size(420, 1000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(buildList(threeDayDiet));
+        await tester.pumpAndSettle();
+
+        // Check Arroz on All days.
+        await tester.tap(find.text('Arroz'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 / 3 comprados'), findsOneWidget);
+
+        // Switch to Days 1–2: fresh checklist for that range.
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_to_day_dropdown'),
+          'Día 2',
+        );
+        expect(find.text('0 / 2 comprados'), findsOneWidget);
+
+        // Check Huevos on Days 1–2.
+        await tester.tap(find.text('Huevos'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 / 2 comprados'), findsOneWidget);
+
+        // Switch back to All days: Arroz is still checked, Huevos is not.
+        await tester.tap(find.text('Todos'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 / 3 comprados'), findsOneWidget);
+
+        // Reopen the widget: both full-plan and sub-range progress survive.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(buildList(threeDayDiet));
+        await tester.pumpAndSettle();
+        expect(find.text('1 / 3 comprados'), findsOneWidget);
+
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_to_day_dropdown'),
+          'Día 2',
+        );
+        expect(find.text('1 / 2 comprados'), findsOneWidget);
+
+        // Unchecking all in Days 1–2 does not clear All days progress.
+        await tester.tap(find.text('Desmarcar todo'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.widgetWithText(TextButton, 'Desmarcar todo'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('0 / 2 comprados'), findsOneWidget);
+
+        await tester.tap(find.text('Todos'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 / 3 comprados'), findsOneWidget);
+      },
+    );
+
+    for (final (language, day2Label, copyLabel, rangeExpected, singleExpected)
+        in [
+          (
+            'es',
+            'Día 2',
+            'Copiar lista de la compra',
+            'Lista de la compra (Días 1–2)\n\n🥩 Proteínas\n• Huevos — 4 unidades\n\n'
+                '🌾 Carbohidratos\n• Arroz — 150 g',
+            'Lista de la compra (Día 2)\n\n🥩 Proteínas\n• Huevos — 2 unidades\n\n'
+                '🌾 Carbohidratos\n• Arroz — 150 g',
+          ),
+          (
+            'en',
+            'Day 2',
+            'Copy shopping list',
+            'Shopping List (Days 1–2)\n\n🥩 Proteins\n• Eggs — 4 units\n\n'
+                '🌾 Carbohydrates\n• Rice — 150 g',
+            'Shopping List (Day 2)\n\n🥩 Proteins\n• Eggs — 2 units\n\n'
+                '🌾 Carbohydrates\n• Rice — 150 g',
+          ),
+        ]) {
+      testWidgets('copies selected day range with range heading ($language)', (
+        tester,
+      ) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.binding.setSurfaceSize(const Size(420, 1000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final calls = <MethodCall>[];
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') calls.add(call);
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+
+        await tester.pumpWidget(buildList(threeDayDiet, language: language));
+        await tester.pumpAndSettle();
+
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_to_day_dropdown'),
+          day2Label,
+        );
+        await tester.tap(find.text(copyLabel));
+        await tester.pumpAndSettle();
+        expect(calls.last.arguments, {'text': rangeExpected});
+
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_from_day_dropdown'),
+          day2Label,
+        );
+        await tester.tap(find.text(copyLabel));
+        await tester.pumpAndSettle();
+        expect(calls.last.arguments, {'text': singleExpected});
+      });
+    }
+
+    testWidgets(
+      'preserves unchanged per-range checked items when another day is edited',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.binding.setSurfaceSize(const Size(420, 1000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(buildList(threeDayDiet));
+        await tester.pumpAndSettle();
+
+        // Check Huevos in Days 1–1 and Atún in Days 3–3.
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_to_day_dropdown'),
+          'Día 1',
+        );
+        await tester.tap(find.text('Huevos'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 / 1 comprados'), findsOneWidget);
+
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_from_day_dropdown'),
+          'Día 3',
+        );
+        await tester.tap(find.text('Atún'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 / 1 comprados'), findsOneWidget);
+
+        // Day 3 increases Atún from 200g to 300g; Day 1 is untouched.
+        final updatedDiet = [
+          threeDayDiet[0],
+          threeDayDiet[1],
+          const DietDay(
+            dayNumber: 3,
+            meals: [
+              Meal(
+                name: 'Cena',
+                items: [MealItem('Atún (300g)', 0, 0, 0, 0, grams: 300)],
+              ),
+            ],
+          ),
+        ];
+
+        await StepShoppingList.preserveUnchangedCheckedItems(
+          previousDiet: threeDayDiet,
+          updatedDiet: updatedDiet,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(buildList(updatedDiet));
+        await tester.pumpAndSettle();
+
+        // Day 1–1 kept Huevos checked.
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_to_day_dropdown'),
+          'Día 1',
+        );
+        expect(find.text('1 / 1 comprados'), findsOneWidget);
+
+        // Day 3–3 dropped Atún because its quantity increased.
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_from_day_dropdown'),
+          'Día 3',
+        );
+        expect(find.text('0 / 1 comprados'), findsOneWidget);
+      },
+    );
+  });
 }

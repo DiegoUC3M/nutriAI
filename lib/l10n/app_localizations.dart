@@ -1031,6 +1031,48 @@ abstract class AppLocalizations {
   /// **'No matching ingredients.'**
   String get shoppingSearchNoResults;
 
+  /// No description provided for @shoppingDayRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Days to shop for'**
+  String get shoppingDayRange;
+
+  /// No description provided for @shoppingAllDays.
+  ///
+  /// In en, this message translates to:
+  /// **'All days'**
+  String get shoppingAllDays;
+
+  /// No description provided for @shoppingWeekN.
+  ///
+  /// In en, this message translates to:
+  /// **'Week {n}'**
+  String shoppingWeekN(int n);
+
+  /// No description provided for @shoppingFromDay.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get shoppingFromDay;
+
+  /// No description provided for @shoppingToDay.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get shoppingToDay;
+
+  /// No description provided for @shoppingListSingleDayTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Shopping List (Day {day})'**
+  String shoppingListSingleDayTitle(int day);
+
+  /// No description provided for @shoppingListRangeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Shopping List (Days {start}–{end})'**
+  String shoppingListRangeTitle(int start, int end);
+
   /// No description provided for @uncheckAll.
   ///
   /// In en, this message translates to:
