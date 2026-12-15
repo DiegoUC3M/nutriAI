@@ -1193,6 +1193,18 @@ abstract class AppLocalizations {
   /// **'Ingredients and preparation'**
   String get ingredientsAndPreparation;
 
+  /// No description provided for @recipeCookingMultiplier.
+  ///
+  /// In en, this message translates to:
+  /// **'{multiplier}× planned amount'**
+  String recipeCookingMultiplier(int multiplier);
+
+  /// No description provided for @recipeCookingAmountNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust quantities for cooking without changing your plan or shopping list.'**
+  String get recipeCookingAmountNote;
+
   /// No description provided for @ingredientWeightsNote.
   ///
   /// In en, this message translates to:

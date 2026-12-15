@@ -1099,12 +1099,26 @@ class _MealCard extends StatelessWidget {
 }
 
 /// A recipe from the catalog: name, scaled ingredients and preparation.
-class _DishDetails extends StatelessWidget {
+class _DishDetails extends StatefulWidget {
   final MealItem item;
   const _DishDetails({required this.item});
 
   @override
+  State<_DishDetails> createState() => _DishDetailsState();
+}
+
+class _DishDetailsState extends State<_DishDetails> {
+  int _cookingMultiplier = 1;
+
+  @override
+  void didUpdateWidget(covariant _DishDetails oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item != widget.item) _cookingMultiplier = 1;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
     final locale = Localizations.localeOf(context);
     final l10n = AppLocalizations.of(context)!;
     final preparation = locale.languageCode == 'en'
@@ -1134,6 +1148,34 @@ class _DishDetails extends StatelessWidget {
               style: const TextStyle(fontSize: 13, color: AppColors.secondary),
             ),
             children: [
+              DropdownButton<int>(
+                value: _cookingMultiplier,
+                isExpanded: true,
+                itemHeight: null,
+                items: [
+                  for (var multiplier = 1; multiplier <= 4; multiplier++)
+                    DropdownMenuItem(
+                      value: multiplier,
+                      child: Text(l10n.recipeCookingMultiplier(multiplier)),
+                    ),
+                ],
+                onChanged: (multiplier) {
+                  if (multiplier != null) {
+                    setState(() => _cookingMultiplier = multiplier);
+                  }
+                },
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  l10n.recipeCookingAmountNote,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
               ...item.ingredients.map(
                 (ingredient) => Padding(
                   padding: const EdgeInsets.symmetric(vertical: 3),
@@ -1148,7 +1190,7 @@ class _DishDetails extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${_formatGrams(ingredient.grams)} g',
+                        '${_formatGrams(ingredient.grams * _cookingMultiplier)} g',
                         style: const TextStyle(color: AppColors.textPrimary),
                       ),
                     ],

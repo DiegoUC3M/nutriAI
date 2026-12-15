@@ -2470,6 +2470,81 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('$language: scales only the cooking quantities', (tester) async {
+      _phoneSize(tester, width: 360);
+      final recipe = recipeById['macarrones_bolonesa']!;
+      final dish = MealItem.fromRecipe(recipe, 1.25);
+      final plan = [
+        DietDay(
+          dayNumber: 1,
+          meals: [
+            Meal(name: 'Almuerzo', items: [dish]),
+          ],
+        ),
+      ];
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: plan,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: () {},
+            onGoToShoppingList: () {},
+          ),
+          language: language,
+        ),
+      );
+      await tester.tap(
+        find.text(
+          language == 'es'
+              ? 'Ingredientes y preparación'
+              : 'Ingredients and preparation',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final originalCalories = find.text('${dish.calories} kcal');
+      final cookingAmount = find.byType(DropdownButton<int>);
+      final originalGrams = find.text('150 g');
+      final scaledGrams = find.text('300 g');
+      final doubled = language == 'es'
+          ? '2× la cantidad del plan'
+          : '2× planned amount';
+      final planned = language == 'es'
+          ? '1× la cantidad del plan'
+          : '1× planned amount';
+
+      expect(originalGrams, findsOneWidget);
+      expect(originalCalories, findsWidgets);
+      final calorieLabels = originalCalories.evaluate().length;
+      await tester.tap(cookingAmount);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(doubled).last);
+      await tester.pumpAndSettle();
+      expect(scaledGrams, findsOneWidget);
+      expect(originalGrams, findsNothing);
+      expect(originalCalories, findsNWidgets(calorieLabels));
+
+      await tester.tap(cookingAmount);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(planned).last);
+      await tester.pumpAndSettle();
+      expect(originalGrams, findsOneWidget);
+      expect(scaledGrams, findsNothing);
+
+      await tester.tap(cookingAmount);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(doubled).last);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        _app(StepShoppingList(dietDays: plan), language: language),
+      );
+      await tester.pumpAndSettle();
+      expect(originalGrams, findsOneWidget);
+      expect(scaledGrams, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets(

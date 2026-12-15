@@ -198,6 +198,8 @@
   "syncSub": "Estado de la nube",
   "logOut": "Cerrar Sesión",
   "ingredientsAndPreparation": "Ingredientes y preparación",
+  "recipeCookingMultiplier": "{multiplier}× la cantidad del plan",
+  "recipeCookingAmountNote": "Ajusta las cantidades para cocinar sin modificar tu plan ni la lista de la compra.",
   "ingredientWeightsNote": "Pesos cocidos o listos para comer; avena en seco. Los macros son aproximados.",
   "noCompatibleRecipes": "Faltan platos compatibles",
   "noCompatibleRecipesFor": "No hay recetas compatibles para: {meals}. Revisa tus preferencias o el número de comidas. No se omitirán ingredientes ni restricciones para completar el menú.",

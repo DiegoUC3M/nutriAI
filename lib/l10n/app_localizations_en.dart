@@ -631,6 +631,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ingredientsAndPreparation => 'Ingredients and preparation';
 
   @override
+  String recipeCookingMultiplier(int multiplier) {
+    return '$multiplier× planned amount';
+  }
+
+  @override
+  String get recipeCookingAmountNote =>
+      'Adjust quantities for cooking without changing your plan or shopping list.';
+
+  @override
   String get ingredientWeightsNote =>
       'Cooked or ready-to-eat weights; oats are weighed dry. Macros are approximate.';
 
