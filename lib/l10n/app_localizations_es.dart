@@ -636,6 +636,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get ingredientsAndPreparation => 'Ingredientes y preparación';
 
   @override
+  String recipeCookingMultiplier(int multiplier) {
+    return '$multiplier× la cantidad del plan';
+  }
+
+  @override
+  String get recipeCookingAmountNote =>
+      'Ajusta las cantidades para cocinar sin modificar tu plan ni la lista de la compra.';
+
+  @override
   String get ingredientWeightsNote =>
       'Pesos cocidos o listos para comer; avena en seco. Los macros son aproximados.';
 
