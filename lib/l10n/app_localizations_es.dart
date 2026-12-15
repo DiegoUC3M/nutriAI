@@ -549,6 +549,33 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shoppingSearchNoResults => 'No se encontraron ingredientes.';
 
   @override
+  String get shoppingDayRange => 'Días a comprar';
+
+  @override
+  String get shoppingAllDays => 'Todos';
+
+  @override
+  String shoppingWeekN(int n) {
+    return 'Semana $n';
+  }
+
+  @override
+  String get shoppingFromDay => 'Desde';
+
+  @override
+  String get shoppingToDay => 'Hasta';
+
+  @override
+  String shoppingListSingleDayTitle(int day) {
+    return 'Lista de la compra (Día $day)';
+  }
+
+  @override
+  String shoppingListRangeTitle(int start, int end) {
+    return 'Lista de la compra (Días $start–$end)';
+  }
+
+  @override
   String get uncheckAll => 'Desmarcar todo';
 
   @override

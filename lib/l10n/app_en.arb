@@ -221,6 +221,29 @@
   "shoppingSearchLabel": "Search ingredients",
   "clearShoppingSearch": "Clear ingredient search",
   "shoppingSearchNoResults": "No matching ingredients.",
+  "shoppingDayRange": "Days to shop for",
+  "shoppingAllDays": "All days",
+  "shoppingWeekN": "Week {n}",
+  "@shoppingWeekN": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
+  "shoppingFromDay": "From",
+  "shoppingToDay": "To",
+  "shoppingListSingleDayTitle": "Shopping List (Day {day})",
+  "@shoppingListSingleDayTitle": {
+    "placeholders": {
+      "day": { "type": "int" }
+    }
+  },
+  "shoppingListRangeTitle": "Shopping List (Days {start}–{end})",
+  "@shoppingListRangeTitle": {
+    "placeholders": {
+      "start": { "type": "int" },
+      "end": { "type": "int" }
+    }
+  },
   "uncheckAll": "Uncheck all",
   "uncheckAllTitle": "Uncheck all items?",
   "uncheckAllMessage": "All purchased items will be marked as left to buy. Your shopping list won't change.",

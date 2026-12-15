@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -73,12 +74,41 @@ class StepShoppingList extends StatefulWidget {
 }
 
 class _StepShoppingListState extends State<StepShoppingList> {
-  final Set<String> _checkedItems = {};
+  final Set<String> _fullCheckedItems = {};
+  final Map<String, Set<String>> _rangeCheckedItems = {};
   final _searchController = TextEditingController();
   Map<String, List<ShoppingListItem>>? _shoppingList;
   int _totalItems = 0;
   String? _dietSignature;
+  bool _hasRestoredForSignature = false;
+  int _saveSeq = 0;
+  int _startDayIndex = 0;
+  int _endDayIndex = 0;
   bool _showOnlyPending = false;
+
+  int get _dayCount => widget.dietDays?.length ?? 0;
+
+  bool get _isFullRange =>
+      _dayCount <= 1 || (_startDayIndex == 0 && _endDayIndex == _dayCount - 1);
+
+  String get _rangeKey => '$_startDayIndex-$_endDayIndex';
+
+  List<DietDay> get _selectedDays => _isFullRange
+      ? widget.dietDays!
+      : widget.dietDays!.sublist(_startDayIndex, _endDayIndex + 1);
+
+  Set<String> get _activeCheckedItems => _isFullRange
+      ? _fullCheckedItems
+      : (_rangeCheckedItems[_rangeKey] ?? const {});
+
+  static (int, int)? _parseRangeKey(String key) {
+    final parts = key.split('-');
+    if (parts.length != 2) return null;
+    final start = int.tryParse(parts[0]);
+    final end = int.tryParse(parts[1]);
+    if (start == null || end == null) return null;
+    return (start, end);
+  }
 
   @override
   void dispose() {
@@ -90,9 +120,13 @@ class _StepShoppingListState extends State<StepShoppingList> {
   void didUpdateWidget(covariant StepShoppingList oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.dietDays != oldWidget.dietDays) {
-      _checkedItems.clear();
+      _fullCheckedItems.clear();
+      _rangeCheckedItems.clear();
       _shoppingList = null;
       _dietSignature = null;
+      _hasRestoredForSignature = false;
+      _startDayIndex = 0;
+      _endDayIndex = math.max(0, (widget.dietDays?.length ?? 1) - 1);
       if (widget.dietDays == null || widget.dietDays!.isEmpty) {
         _searchController.clear();
       }
@@ -100,29 +134,90 @@ class _StepShoppingListState extends State<StepShoppingList> {
   }
 
   void _buildList() {
-    if (_shoppingList != null || widget.dietDays == null) return;
-    _shoppingList = buildShoppingList(widget.dietDays!);
-    _totalItems =
-        _shoppingList!.values.fold<int>(0, (s, l) => s + l.length);
-    _dietSignature = dietPlanSignature(widget.dietDays!);
-    _restoreCheckedItems(_dietSignature!);
+    final days = widget.dietDays;
+    if (days == null || days.isEmpty) return;
+    if (_dietSignature == null) {
+      _startDayIndex = 0;
+      _endDayIndex = days.length - 1;
+      _dietSignature = dietPlanSignature(days);
+      _hasRestoredForSignature = false;
+    }
+    if (_shoppingList == null) {
+      _shoppingList = buildShoppingList(_selectedDays);
+      _totalItems =
+          _shoppingList!.values.fold<int>(0, (s, l) => s + l.length);
+    }
+    if (!_hasRestoredForSignature) {
+      _hasRestoredForSignature = true;
+      _restoreCheckedItems(_dietSignature!, days);
+    }
   }
 
-  Future<void> _restoreCheckedItems(String signature) async {
+  void _setDayRange(int start, int end) {
+    if (_dayCount <= 1) return;
+    final clampedStart = start.clamp(0, _dayCount - 1);
+    final clampedEnd = end.clamp(clampedStart, _dayCount - 1);
+    if (clampedStart == _startDayIndex && clampedEnd == _endDayIndex) return;
+    setState(() {
+      _startDayIndex = clampedStart;
+      _endDayIndex = clampedEnd;
+      _shoppingList = buildShoppingList(_selectedDays);
+      _totalItems =
+          _shoppingList!.values.fold<int>(0, (s, l) => s + l.length);
+    });
+  }
+
+  Future<void> _restoreCheckedItems(
+    String signature,
+    List<DietDay> allDays,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(StepShoppingList.checkedItemsPrefsKey);
     if (saved == null || !mounted || signature != _dietSignature) return;
     try {
       final data = jsonDecode(saved) as Map<String, dynamic>;
       if (data['diet'] != signature) return;
-      final items = {
-        for (final item in _shoppingList!.values.expand((l) => l)) item.id: item,
-      };
-      final restored = (data['checked'] as List)
+      final allItems = StepShoppingList._itemsById(allDays);
+      final restoredFull = (data['checked'] as List? ?? const [])
           .cast<String>()
-          .map((key) => StepShoppingList._lookup(items, key)?.id)
-          .nonNulls;
-      setState(() => _checkedItems.addAll(restored));
+          .map((key) => StepShoppingList._lookup(allItems, key)?.id)
+          .nonNulls
+          .toList();
+
+      final restoredRanges = <String, Set<String>>{};
+      final rawRanges = data['ranges'];
+      if (rawRanges is Map) {
+        for (final entry in rawRanges.entries) {
+          final key = entry.key;
+          final rawIds = entry.value;
+          if (key is! String || rawIds is! List) continue;
+          final parsed = _parseRangeKey(key);
+          if (parsed == null) continue;
+          final (start, end) = parsed;
+          if (start < 0 || end < start || end >= allDays.length) continue;
+          final rangeItems = StepShoppingList._itemsById(
+            allDays.sublist(start, end + 1),
+          );
+          final ids = rawIds
+              .cast<String>()
+              .map((id) => StepShoppingList._lookup(rangeItems, id)?.id)
+              .nonNulls
+              .toSet();
+          if (ids.isNotEmpty) {
+            restoredRanges[key] = ids;
+          }
+        }
+      }
+
+      if (restoredFull.isEmpty && restoredRanges.isEmpty) return;
+      setState(() {
+        _fullCheckedItems.addAll(restoredFull);
+        for (final entry in restoredRanges.entries) {
+          _rangeCheckedItems
+              .putIfAbsent(entry.key, () => <String>{})
+              .addAll(entry.value);
+        }
+      });
     } catch (e) {
       debugPrint('Error loading shopping list progress: $e');
     }
@@ -131,27 +226,45 @@ class _StepShoppingListState extends State<StepShoppingList> {
   Future<void> _saveCheckedItems() async {
     final signature = _dietSignature;
     if (signature == null) return;
-    final checked = _checkedItems.toList();
+    final seq = ++_saveSeq;
+    final checked = _fullCheckedItems.toList();
+    final ranges = <String, List<String>>{
+      for (final entry in _rangeCheckedItems.entries)
+        if (entry.value.isNotEmpty) entry.key: entry.value.toList(),
+    };
     final prefs = await SharedPreferences.getInstance();
-    if (checked.isEmpty) {
+    if (!mounted || seq != _saveSeq || signature != _dietSignature) return;
+    if (checked.isEmpty && ranges.isEmpty) {
       await prefs.remove(StepShoppingList.checkedItemsPrefsKey);
     } else {
       await prefs.setString(
         StepShoppingList.checkedItemsPrefsKey,
-        jsonEncode({'diet': signature, 'checked': checked}),
+        jsonEncode({
+          'diet': signature,
+          'checked': checked,
+          if (ranges.isNotEmpty) 'ranges': ranges,
+        }),
       );
     }
   }
 
   void _toggleItem(String id) {
     setState(() {
-      if (!_checkedItems.remove(id)) _checkedItems.add(id);
+      final target = _isFullRange
+          ? _fullCheckedItems
+          : _rangeCheckedItems.putIfAbsent(_rangeKey, () => <String>{});
+      if (!target.remove(id)) target.add(id);
+      if (!_isFullRange && target.isEmpty) {
+        _rangeCheckedItems.remove(_rangeKey);
+      }
     });
     _saveCheckedItems();
   }
 
   Future<void> _confirmUncheckAll() async {
     final diet = widget.dietDays;
+    final rangeKey = _rangeKey;
+    final wasFullRange = _isFullRange;
     final l10n = AppLocalizations.of(context)!;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -174,7 +287,13 @@ class _StepShoppingListState extends State<StepShoppingList> {
     );
     if (!mounted || confirmed != true || widget.dietDays != diet) return;
 
-    setState(_checkedItems.clear);
+    setState(() {
+      if (wasFullRange) {
+        _fullCheckedItems.clear();
+      } else {
+        _rangeCheckedItems.remove(rangeKey);
+      }
+    });
     await _saveCheckedItems();
   }
 
@@ -185,10 +304,19 @@ class _StepShoppingListState extends State<StepShoppingList> {
   Future<void> _copyShoppingItems({required bool onlyRemaining}) async {
     final l10n = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context);
-    final text = StringBuffer(l10n.shoppingListTitle);
+    final checkedItems = _activeCheckedItems;
+    final heading = _isFullRange
+        ? l10n.shoppingListTitle
+        : _startDayIndex == _endDayIndex
+            ? l10n.shoppingListSingleDayTitle(_startDayIndex + 1)
+            : l10n.shoppingListRangeTitle(
+                _startDayIndex + 1,
+                _endDayIndex + 1,
+              );
+    final text = StringBuffer(heading);
     for (final category in _shoppingList!.entries) {
       final items = onlyRemaining
-          ? category.value.where((item) => !_checkedItems.contains(item.id))
+          ? category.value.where((item) => !checkedItems.contains(item.id))
           : category.value;
       if (items.isEmpty) continue;
       text.write('\n\n${tr(category.key, locale)}');
@@ -214,6 +342,122 @@ class _StepShoppingListState extends State<StepShoppingList> {
     );
   }
 
+  Widget _buildDayRangeSelector(AppLocalizations l10n, int totalDays) {
+    final weekCount = (totalDays / 7).ceil();
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.surfaceLight),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.date_range_outlined,
+                size: 16,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  l10n.shoppingDayRange,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              if (totalDays <= 7 && !_isFullRange)
+                TextButton(
+                  onPressed: () => _setDayRange(0, totalDays - 1),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(l10n.shoppingAllDays),
+                ),
+            ],
+          ),
+          if (totalDays > 7) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: Text(l10n.shoppingAllDays),
+                  selected: _isFullRange,
+                  onSelected: (_) => _setDayRange(0, totalDays - 1),
+                  visualDensity: VisualDensity.compact,
+                ),
+                for (var week = 0; week < weekCount; week++)
+                  Builder(
+                    builder: (context) {
+                      final weekStart = week * 7;
+                      final weekEnd = math.min((week + 1) * 7 - 1, totalDays - 1);
+                      final isSelected = _startDayIndex == weekStart &&
+                          _endDayIndex == weekEnd;
+                      return ChoiceChip(
+                        label: Text(l10n.shoppingWeekN(week + 1)),
+                        selected: isSelected,
+                        onSelected: (_) => _setDayRange(weekStart, weekEnd),
+                        visualDensity: VisualDensity.compact,
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _DayDropdown(
+                  dropdownKey: const Key('shopping_from_day_dropdown'),
+                  label: l10n.shoppingFromDay,
+                  value: _startDayIndex,
+                  totalDays: totalDays,
+                  dayLabel: (index) => l10n.dayN(index + 1),
+                  onChanged: (newStart) {
+                    if (newStart == null) return;
+                    _setDayRange(
+                      newStart,
+                      newStart > _endDayIndex ? newStart : _endDayIndex,
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _DayDropdown(
+                  dropdownKey: const Key('shopping_to_day_dropdown'),
+                  label: l10n.shoppingToDay,
+                  value: _endDayIndex,
+                  totalDays: totalDays,
+                  dayLabel: (index) => l10n.dayN(index + 1),
+                  onChanged: (newEnd) {
+                    if (newEnd == null) return;
+                    _setDayRange(
+                      newEnd < _startDayIndex ? newEnd : _startDayIndex,
+                      newEnd,
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -228,7 +472,8 @@ class _StepShoppingListState extends State<StepShoppingList> {
     }
 
     _buildList();
-    final checkedCount = _checkedItems.length;
+    final checkedItems = _activeCheckedItems;
+    final checkedCount = checkedItems.length;
     final progress = _totalItems > 0 ? checkedCount / _totalItems : 0.0;
     final categories = _shoppingList!.entries;
     final query = normalizeFoodSearch(_searchController.text.trim());
@@ -241,7 +486,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
                 category.value
                     .where((entry) {
                       return (!_showOnlyPending ||
-                              !_checkedItems.contains(entry.id)) &&
+                              !checkedItems.contains(entry.id)) &&
                           (!isSearching ||
                               normalizeFoodSearch(tr(entry.name, locale))
                                   .contains(query));
@@ -275,7 +520,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      l10n.daysAndIngredients(widget.dietDays!.length, _totalItems),
+                      l10n.daysAndIngredients(_selectedDays.length, _totalItems),
                       style: const TextStyle(
                         fontSize: 14,
                         color: AppColors.secondary,
@@ -297,6 +542,10 @@ class _StepShoppingListState extends State<StepShoppingList> {
           ),
         ),
         const SizedBox(height: 14),
+        if (_dayCount > 1) ...[
+          _buildDayRangeSelector(l10n, _dayCount),
+          const SizedBox(height: 14),
+        ],
         if (_totalItems > 0) ...[
           OutlinedButton.icon(
             onPressed: _copyShoppingList,
@@ -458,7 +707,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
               ),
               const SizedBox(height: 10),
               ...category.value.map((entry) {
-                final isChecked = _checkedItems.contains(entry.id);
+                final isChecked = checkedItems.contains(entry.id);
                 final borderRadius = BorderRadius.circular(10);
                 return MergeSemantics(
                   child: Semantics(
@@ -547,6 +796,75 @@ class _StepShoppingListState extends State<StepShoppingList> {
             ],
           );
         }),
+      ],
+    );
+  }
+}
+
+class _DayDropdown extends StatelessWidget {
+  final Key dropdownKey;
+  final String label;
+  final int value;
+  final int totalDays;
+  final String Function(int index) dayLabel;
+  final ValueChanged<int?> onChanged;
+
+  const _DayDropdown({
+    required this.dropdownKey,
+    required this.label,
+    required this.value,
+    required this.totalDays,
+    required this.dayLabel,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Semantics(
+          label: label,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.surfaceLight),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                key: dropdownKey,
+                value: value,
+                isExpanded: true,
+                isDense: true,
+                dropdownColor: AppColors.surface,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+                items: [
+                  for (var index = 0; index < totalDays; index++)
+                    DropdownMenuItem<int>(
+                      value: index,
+                      child: Text(dayLabel(index)),
+                    ),
+                ],
+                onChanged: onChanged,
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
