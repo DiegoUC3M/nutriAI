@@ -930,5 +930,76 @@ void main() {
         expect(calls.last.arguments, {'text': singleExpected});
       });
     }
+
+    testWidgets(
+      'preserves unchanged per-range checked items when another day is edited',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.binding.setSurfaceSize(const Size(420, 1000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(buildList(threeDayDiet));
+        await tester.pumpAndSettle();
+
+        // Check Huevos in Days 1–1 and Atún in Days 3–3.
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_to_day_dropdown'),
+          'Día 1',
+        );
+        await tester.tap(find.text('Huevos'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 / 1 comprados'), findsOneWidget);
+
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_from_day_dropdown'),
+          'Día 3',
+        );
+        await tester.tap(find.text('Atún'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 / 1 comprados'), findsOneWidget);
+
+        // Day 3 increases Atún from 200g to 300g; Day 1 is untouched.
+        final updatedDiet = [
+          threeDayDiet[0],
+          threeDayDiet[1],
+          const DietDay(
+            dayNumber: 3,
+            meals: [
+              Meal(
+                name: 'Cena',
+                items: [MealItem('Atún (300g)', 0, 0, 0, 0, grams: 300)],
+              ),
+            ],
+          ),
+        ];
+
+        await StepShoppingList.preserveUnchangedCheckedItems(
+          previousDiet: threeDayDiet,
+          updatedDiet: updatedDiet,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(buildList(updatedDiet));
+        await tester.pumpAndSettle();
+
+        // Day 1–1 kept Huevos checked.
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_to_day_dropdown'),
+          'Día 1',
+        );
+        expect(find.text('1 / 1 comprados'), findsOneWidget);
+
+        // Day 3–3 dropped Atún because its quantity increased.
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_from_day_dropdown'),
+          'Día 3',
+        );
+        expect(find.text('0 / 1 comprados'), findsOneWidget);
+      },
+    );
   });
 }

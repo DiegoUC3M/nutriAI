@@ -33,14 +33,44 @@ class StepShoppingList extends StatefulWidget {
       final prevAgg = _itemsById(previousDiet);
       final nextAgg = _itemsById(updatedDiet);
       final preserved = <String>[];
-      for (final key in (data['checked'] as List).cast<String>()) {
+      for (final key in (data['checked'] as List? ?? const []).cast<String>()) {
         final prev = _lookup(prevAgg, key);
         final next = _lookup(nextAgg, key);
         if (prev == null || next == null) continue;
         // Keep the tick only if what was bought still covers the new plan.
         if (next.grams <= prev.grams) preserved.add(next.id);
       }
-      if (preserved.isEmpty) {
+      final preservedRanges = <String, List<String>>{};
+      final rawRanges = data['ranges'];
+      if (rawRanges is Map) {
+        for (final entry in rawRanges.entries) {
+          final rangeKey = entry.key;
+          final rawIds = entry.value;
+          if (rangeKey is! String || rawIds is! List) continue;
+          final parsed = _parseRangeKey(rangeKey);
+          if (parsed == null) continue;
+          final (start, end) = parsed;
+          if (start < 0 ||
+              end < start ||
+              end >= previousDiet.length ||
+              end >= updatedDiet.length) {
+            continue;
+          }
+          final prevRangeAgg = _itemsById(previousDiet.sublist(start, end + 1));
+          final nextRangeAgg = _itemsById(updatedDiet.sublist(start, end + 1));
+          final rangePreserved = <String>[];
+          for (final itemKey in rawIds.cast<String>()) {
+            final prev = _lookup(prevRangeAgg, itemKey);
+            final next = _lookup(nextRangeAgg, itemKey);
+            if (prev == null || next == null) continue;
+            if (next.grams <= prev.grams) rangePreserved.add(next.id);
+          }
+          if (rangePreserved.isNotEmpty) {
+            preservedRanges[rangeKey] = rangePreserved;
+          }
+        }
+      }
+      if (preserved.isEmpty && preservedRanges.isEmpty) {
         await prefs.remove(checkedItemsPrefsKey);
       } else {
         await prefs.setString(
@@ -48,6 +78,7 @@ class StepShoppingList extends StatefulWidget {
           jsonEncode({
             'diet': dietPlanSignature(updatedDiet),
             'checked': preserved,
+            if (preservedRanges.isNotEmpty) 'ranges': preservedRanges,
           }),
         );
       }
@@ -68,6 +99,15 @@ class StepShoppingList extends StatefulWidget {
     String key,
   ) =>
       items[key] ?? items.values.where((i) => i.name == key).firstOrNull;
+
+  static (int, int)? _parseRangeKey(String key) {
+    final parts = key.split('-');
+    if (parts.length != 2) return null;
+    final start = int.tryParse(parts[0]);
+    final end = int.tryParse(parts[1]);
+    if (start == null || end == null) return null;
+    return (start, end);
+  }
 
   @override
   State<StepShoppingList> createState() => _StepShoppingListState();
@@ -100,15 +140,6 @@ class _StepShoppingListState extends State<StepShoppingList> {
   Set<String> get _activeCheckedItems => _isFullRange
       ? _fullCheckedItems
       : (_rangeCheckedItems[_rangeKey] ?? const {});
-
-  static (int, int)? _parseRangeKey(String key) {
-    final parts = key.split('-');
-    if (parts.length != 2) return null;
-    final start = int.tryParse(parts[0]);
-    final end = int.tryParse(parts[1]);
-    if (start == null || end == null) return null;
-    return (start, end);
-  }
 
   @override
   void dispose() {
@@ -191,7 +222,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
           final key = entry.key;
           final rawIds = entry.value;
           if (key is! String || rawIds is! List) continue;
-          final parsed = _parseRangeKey(key);
+          final parsed = StepShoppingList._parseRangeKey(key);
           if (parsed == null) continue;
           final (start, end) = parsed;
           if (start < 0 || end < start || end >= allDays.length) continue;
