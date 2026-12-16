@@ -2775,6 +2775,10 @@ void main() {
         spanish ? '• Zanahoria: 100 g' : '• Carrot: 100 g',
         spanish ? '• Aceite de oliva: 20 g' : '• Olive oil: 20 g',
         '',
+        spanish
+            ? 'Pesos cocidos o listos para comer; avena en seco. Los macros son aproximados.'
+            : 'Cooked or ready-to-eat weights; oats are weighed dry. Macros are approximate.',
+        '',
         spanish ? recipe.preparation : recipe.preparationEn,
       ].join('\n');
       expect(clipboardWrites.single.arguments, {'text': expected});

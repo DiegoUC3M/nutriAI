@@ -1210,6 +1210,8 @@ class _DishDetailsState extends State<_DishDetails> {
       '',
       for (final ingredient in item.ingredients)
         '• ${tr(ingredient.name, locale)}: ${_cookingQuantity(ingredient)}',
+      '',
+      l10n.ingredientWeightsNote,
       if (preparation != null && preparation.trim().isNotEmpty) ...[
         '',
         preparation,
