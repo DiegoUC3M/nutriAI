@@ -382,6 +382,123 @@ void main() {
     });
   });
 
+  group('Meal plan search', () {
+    const days = [
+      DietDay(
+        dayNumber: 1,
+        meals: [
+          Meal(name: 'Desayuno', items: [MealItem('Avena', 50, 20, 10, 400)]),
+        ],
+      ),
+      DietDay(
+        dayNumber: 2,
+        meals: [
+          Meal(
+            name: 'Almuerzo',
+            items: [
+              MealItem(
+                'Salmón al horno',
+                10,
+                30,
+                20,
+                340,
+                nameEn: 'Baked salmon',
+                ingredients: [
+                  MealIngredient(
+                    foodId: 'arroz',
+                    name: 'Arroz',
+                    category: FoodCategory.carb,
+                    grams: 80,
+                    carbs: 22,
+                    protein: 2,
+                    fat: 0,
+                    calories: 96,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    ];
+
+    for (final (
+          language,
+          search,
+          noResults,
+          recipeQuery,
+          ingredientQuery,
+          recipe,
+          meal,
+          day,
+        )
+        in [
+          (
+            'en',
+            'Search plan',
+            'No matching recipes or ingredients',
+            '  BAKED SALMON ',
+            'Rice',
+            'Baked salmon',
+            'Lunch',
+            'Day 2',
+          ),
+          (
+            'es',
+            'Buscar en el plan',
+            'No se encontraron recetas ni ingredientes',
+            '  SALMON ',
+            'Arroz',
+            'Salmón al horno',
+            'Almuerzo',
+            'Día 2',
+          ),
+        ]) {
+      testWidgets('finds recipes and ingredients across days ($language)', (
+        tester,
+      ) async {
+        _phoneSize(tester, width: 360);
+        await tester.pumpWidget(
+          _app(
+            StepDietResult(
+              dietDays: days,
+              isGenerating: false,
+              onRegenerate: () {},
+              onNewDiet: null,
+              onGoToShoppingList: () {},
+            ),
+            language: language,
+          ),
+        );
+
+        expect(find.text(recipe), findsNothing);
+        await tester.tap(find.text(search));
+        await tester.pumpAndSettle();
+
+        final field = find.byType(TextField);
+        final result = find.widgetWithText(ListTile, recipe);
+        for (final query in [recipeQuery, ingredientQuery]) {
+          await tester.enterText(field, query);
+          await tester.pumpAndSettle();
+          expect(result, findsOneWidget);
+          expect(find.text('$day · $meal'), findsOneWidget);
+        }
+
+        await tester.enterText(field, 'zzz');
+        await tester.pumpAndSettle();
+        expect(find.text(noResults), findsOneWidget);
+        expect(result, findsNothing);
+
+        await tester.enterText(field, ingredientQuery);
+        await tester.pumpAndSettle();
+        await tester.tap(result);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text(recipe).hitTestable(), findsOneWidget);
+      });
+    }
+  });
+
   group('Plan nutrition overview', () {
     const days = [
       DietDay(

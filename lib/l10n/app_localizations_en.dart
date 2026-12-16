@@ -406,6 +406,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planOverview => 'Plan overview';
 
   @override
+  String get searchPlan => 'Search plan';
+
+  @override
+  String get searchPlanHint => 'Recipe or ingredient';
+
+  @override
+  String get searchPlanNoResults => 'No matching recipes or ingredients';
+
+  @override
   String get planDailyAverage => 'Daily average';
 
   @override

@@ -410,6 +410,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get planOverview => 'Resumen del plan';
 
   @override
+  String get searchPlan => 'Buscar en el plan';
+
+  @override
+  String get searchPlanHint => 'Receta o ingrediente';
+
+  @override
+  String get searchPlanNoResults => 'No se encontraron recetas ni ingredientes';
+
+  @override
   String get planDailyAverage => 'Promedio diario';
 
   @override
