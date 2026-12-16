@@ -803,6 +803,24 @@ abstract class AppLocalizations {
   /// **'Plan overview'**
   String get planOverview;
 
+  /// No description provided for @searchPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Search plan'**
+  String get searchPlan;
+
+  /// No description provided for @searchPlanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Recipe or ingredient'**
+  String get searchPlanHint;
+
+  /// No description provided for @searchPlanNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching recipes or ingredients'**
+  String get searchPlanNoResults;
+
   /// No description provided for @planDailyAverage.
   ///
   /// In en, this message translates to:

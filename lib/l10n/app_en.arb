@@ -166,6 +166,9 @@
     }
   },
   "planOverview": "Plan overview",
+  "searchPlan": "Search plan",
+  "searchPlanHint": "Recipe or ingredient",
+  "searchPlanNoResults": "No matching recipes or ingredients",
   "planDailyAverage": "Daily average",
   "copyDayPlan": "Copy day plan",
   "dayPlanCopied": "Day plan copied",

@@ -7,6 +7,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../l10n/translations.dart';
 import '../../../services/ad_service.dart';
 import '../../../theme/app_theme.dart';
+import '../../../utils/food_search.dart';
 import '../../../utils/meal_planner.dart';
 import '../../../models/diet_plan.dart';
 
@@ -289,6 +290,14 @@ class _StepDietResultState extends State<StepDietResult> {
     });
   }
 
+  Future<void> _showPlanSearch(List<DietDay> days) async {
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (context) => _PlanSearchDialog(days: days),
+    );
+    if (mounted && selected != null) _selectDay(selected);
+  }
+
   Future<void> _showPlanOverview(
     List<DietDay> days,
     MealPlanConfig? config,
@@ -511,6 +520,11 @@ class _StepDietResultState extends State<StepDietResult> {
                               icon: const Icon(Icons.bar_chart, size: 18),
                               label: Text(l10n.planOverview),
                             ),
+                          TextButton.icon(
+                            onPressed: () => _showPlanSearch(days),
+                            icon: const Icon(Icons.search, size: 18),
+                            label: Text(l10n.searchPlan),
+                          ),
                           if (widget.onRegenerateDay != null)
                             TextButton.icon(
                               onPressed: () =>
@@ -760,6 +774,81 @@ String _formatGrams(double grams) =>
     grams.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
 
 // ─── Reusable widgets ───────────────────────────────────────────
+
+class _PlanSearchDialog extends StatefulWidget {
+  final List<DietDay> days;
+
+  const _PlanSearchDialog({required this.days});
+
+  @override
+  State<_PlanSearchDialog> createState() => _PlanSearchDialogState();
+}
+
+class _PlanSearchDialogState extends State<_PlanSearchDialog> {
+  String _query = '';
+
+  List<(int, String, String)> _findMatches(Locale locale) {
+    if (_query.isEmpty) return [];
+    bool matches(String name) => normalizeFoodSearch(name).contains(_query);
+    return [
+      for (final (dayIndex, day) in widget.days.indexed)
+        for (final meal in day.meals)
+          for (final item in meal.items)
+            if (matches(mealItemDisplayName(item, locale)) ||
+                item.ingredients.any((i) => matches(tr(i.name, locale))))
+              (
+                dayIndex,
+                tr(meal.name, locale),
+                mealItemDisplayName(item, locale),
+              ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final results = _findMatches(Localizations.localeOf(context));
+    return AlertDialog(
+      title: Text(l10n.searchPlan),
+      scrollable: true,
+      content: SizedBox(
+        width: 400,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              decoration: InputDecoration(
+                labelText: l10n.searchPlanHint,
+                prefixIcon: const Icon(Icons.search),
+              ),
+              onChanged: (value) =>
+                  setState(() => _query = normalizeFoodSearch(value.trim())),
+            ),
+            if (_query.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              if (results.isEmpty) Text(l10n.searchPlanNoResults),
+              for (final (dayIndex, meal, item) in results)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(item),
+                  subtitle: Text('${l10n.dayN(dayIndex + 1)} · $meal'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pop(context, dayIndex),
+                ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+        ),
+      ],
+    );
+  }
+}
 
 class _MacroSummary extends StatelessWidget {
   final List<DietDay> days;

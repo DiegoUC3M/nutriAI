@@ -382,6 +382,168 @@ void main() {
     });
   });
 
+  group('Meal plan search', () {
+    const days = [
+      DietDay(
+        dayNumber: 1,
+        meals: [
+          Meal(name: 'Desayuno', items: [MealItem('Avena', 50, 20, 10, 400)]),
+        ],
+      ),
+      DietDay(
+        dayNumber: 2,
+        meals: [
+          Meal(
+            name: 'Almuerzo',
+            items: [
+              MealItem(
+                'Salmón al horno',
+                10,
+                30,
+                20,
+                340,
+                nameEn: 'Baked salmon',
+                ingredients: [
+                  MealIngredient(
+                    foodId: 'arroz',
+                    name: 'Arroz',
+                    category: FoodCategory.carb,
+                    grams: 80,
+                    carbs: 22,
+                    protein: 2,
+                    fat: 0,
+                    calories: 96,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    ];
+
+    for (final (
+          language,
+          search,
+          noResults,
+          recipeQuery,
+          ingredientQuery,
+          recipe,
+          meal,
+          day,
+        )
+        in [
+          (
+            'en',
+            'Search plan',
+            'No matching recipes or ingredients',
+            '  BAKED SALMON ',
+            'Rice',
+            'Baked salmon',
+            'Lunch',
+            'Day 2',
+          ),
+          (
+            'es',
+            'Buscar en el plan',
+            'No se encontraron recetas ni ingredientes',
+            '  SALMON ',
+            'Arroz',
+            'Salmón al horno',
+            'Almuerzo',
+            'Día 2',
+          ),
+        ]) {
+      testWidgets('finds recipes and ingredients across days ($language)', (
+        tester,
+      ) async {
+        _phoneSize(tester, width: 360);
+        await tester.pumpWidget(
+          _app(
+            StepDietResult(
+              dietDays: days,
+              isGenerating: false,
+              onRegenerate: () {},
+              onNewDiet: null,
+              onGoToShoppingList: () {},
+            ),
+            language: language,
+          ),
+        );
+
+        expect(find.text(recipe), findsNothing);
+        await tester.tap(find.text(search));
+        await tester.pumpAndSettle();
+
+        final field = find.byType(TextField);
+        final result = find.widgetWithText(ListTile, recipe);
+        for (final query in [recipeQuery, ingredientQuery]) {
+          await tester.enterText(field, query);
+          await tester.pumpAndSettle();
+          expect(result, findsOneWidget);
+          expect(find.text('$day · $meal'), findsOneWidget);
+        }
+
+        await tester.enterText(field, 'zzz');
+        await tester.pumpAndSettle();
+        expect(find.text(noResults), findsOneWidget);
+        expect(result, findsNothing);
+
+        await tester.enterText(field, ingredientQuery);
+        await tester.pumpAndSettle();
+        await tester.tap(result);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text(recipe).hitTestable(), findsOneWidget);
+      });
+    }
+
+    testWidgets('can reach search results with the landscape keyboard open', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(740, 460);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            resizeToAvoidBottomInset: false,
+            body: StepDietResult(
+              dietDays: days,
+              isGenerating: false,
+              onRegenerate: () {},
+              onNewDiet: null,
+              onGoToShoppingList: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Search plan'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Rice');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await tester.pumpAndSettle();
+
+      final dialog = find.byType(AlertDialog);
+      final result = find.widgetWithText(ListTile, 'Baked salmon');
+      expect(tester.takeException(), isNull);
+      expect(result.hitTestable(), findsNothing);
+      await tester.ensureVisible(result);
+      await tester.pumpAndSettle();
+      expect(result.hitTestable(), findsOneWidget);
+      expect(tester.view.viewInsets.bottom, 280);
+      await tester.tap(result);
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(find.text('Baked salmon'), findsOneWidget);
+    });
+  });
+
   group('Plan nutrition overview', () {
     const days = [
       DietDay(
