@@ -497,6 +497,51 @@ void main() {
         expect(find.text(recipe).hitTestable(), findsOneWidget);
       });
     }
+
+    testWidgets('can reach search results with the landscape keyboard open', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(740, 460);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            resizeToAvoidBottomInset: false,
+            body: StepDietResult(
+              dietDays: days,
+              isGenerating: false,
+              onRegenerate: () {},
+              onNewDiet: null,
+              onGoToShoppingList: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Search plan'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Rice');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await tester.pumpAndSettle();
+
+      final dialog = find.byType(AlertDialog);
+      final result = find.widgetWithText(ListTile, 'Baked salmon');
+      expect(tester.takeException(), isNull);
+      expect(result.hitTestable(), findsNothing);
+      await tester.ensureVisible(result);
+      await tester.pumpAndSettle();
+      expect(result.hitTestable(), findsOneWidget);
+      expect(tester.view.viewInsets.bottom, 280);
+      await tester.tap(result);
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(find.text('Baked salmon'), findsOneWidget);
+    });
   });
 
   group('Plan nutrition overview', () {

@@ -810,6 +810,7 @@ class _PlanSearchDialogState extends State<_PlanSearchDialog> {
     final results = _findMatches(Localizations.localeOf(context));
     return AlertDialog(
       title: Text(l10n.searchPlan),
+      scrollable: true,
       content: SizedBox(
         width: 400,
         child: Column(
@@ -826,31 +827,15 @@ class _PlanSearchDialogState extends State<_PlanSearchDialog> {
             ),
             if (_query.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Flexible(
-                child: results.isEmpty
-                    ? SingleChildScrollView(
-                        child: Text(l10n.searchPlanNoResults),
-                      )
-                    : ListView.builder(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: EdgeInsets.zero,
-                        shrinkWrap: true,
-                        itemCount: results.length,
-                        itemBuilder: (context, index) {
-                          final (dayIndex, meal, item) = results[index];
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(item),
-                            subtitle: Text(
-                              '${l10n.dayN(dayIndex + 1)} · $meal',
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => Navigator.pop(context, dayIndex),
-                          );
-                        },
-                      ),
-              ),
+              if (results.isEmpty) Text(l10n.searchPlanNoResults),
+              for (final (dayIndex, meal, item) in results)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(item),
+                  subtitle: Text('${l10n.dayN(dayIndex + 1)} · $meal'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pop(context, dayIndex),
+                ),
             ],
           ],
         ),
