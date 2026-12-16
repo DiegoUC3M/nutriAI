@@ -676,6 +676,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Adjust quantities for cooking without changing your plan or shopping list.';
 
   @override
+  String get copyRecipe => 'Copy recipe';
+
+  @override
+  String get recipeCopied => 'Recipe copied';
+
+  @override
+  String get recipeCopyFailed => 'Couldn\'t copy the recipe';
+
+  @override
   String get ingredientWeightsNote =>
       'Cooked or ready-to-eat weights; oats are weighed dry. Macros are approximate.';
 

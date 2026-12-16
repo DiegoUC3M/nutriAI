@@ -1265,6 +1265,24 @@ abstract class AppLocalizations {
   /// **'Adjust quantities for cooking without changing your plan or shopping list.'**
   String get recipeCookingAmountNote;
 
+  /// No description provided for @copyRecipe.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy recipe'**
+  String get copyRecipe;
+
+  /// No description provided for @recipeCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Recipe copied'**
+  String get recipeCopied;
+
+  /// No description provided for @recipeCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t copy the recipe'**
+  String get recipeCopyFailed;
+
   /// No description provided for @ingredientWeightsNote.
   ///
   /// In en, this message translates to:

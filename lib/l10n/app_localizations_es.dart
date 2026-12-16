@@ -681,6 +681,15 @@ class AppLocalizationsEs extends AppLocalizations {
       'Ajusta las cantidades para cocinar sin modificar tu plan ni la lista de la compra.';
 
   @override
+  String get copyRecipe => 'Copiar receta';
+
+  @override
+  String get recipeCopied => 'Receta copiada';
+
+  @override
+  String get recipeCopyFailed => 'No se pudo copiar la receta';
+
+  @override
   String get ingredientWeightsNote =>
       'Pesos cocidos o listos para comer; avena en seco. Los macros son aproximados.';
 
