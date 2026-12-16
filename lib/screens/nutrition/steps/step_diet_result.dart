@@ -1199,6 +1199,34 @@ class _DishDetails extends StatefulWidget {
 class _DishDetailsState extends State<_DishDetails> {
   int _cookingMultiplier = 1;
 
+  String _cookingQuantity(MealIngredient ingredient) =>
+      '${_formatGrams(ingredient.grams * _cookingMultiplier)} g';
+
+  Future<void> _copyRecipe(Locale locale, String? preparation) async {
+    final l10n = AppLocalizations.of(context)!;
+    final item = widget.item;
+    final text = [
+      mealItemDisplayName(item, locale),
+      '',
+      for (final ingredient in item.ingredients)
+        '• ${tr(ingredient.name, locale)}: ${_cookingQuantity(ingredient)}',
+      if (preparation != null && preparation.trim().isNotEmpty) ...[
+        '',
+        preparation,
+      ],
+    ].join('\n');
+    var message = l10n.recipeCopied;
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } on PlatformException {
+      message = l10n.recipeCopyFailed;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   @override
   void didUpdateWidget(covariant _DishDetails oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -1264,6 +1292,11 @@ class _DishDetailsState extends State<_DishDetails> {
                   ),
                 ),
               ),
+              TextButton.icon(
+                onPressed: () => _copyRecipe(locale, preparation),
+                icon: const Icon(Icons.copy_outlined, size: 18),
+                label: Text(l10n.copyRecipe),
+              ),
               const SizedBox(height: 8),
               ...item.ingredients.map(
                 (ingredient) => Padding(
@@ -1279,7 +1312,7 @@ class _DishDetailsState extends State<_DishDetails> {
                         ),
                       ),
                       Text(
-                        '${_formatGrams(ingredient.grams * _cookingMultiplier)} g',
+                        _cookingQuantity(ingredient),
                         style: const TextStyle(color: AppColors.textPrimary),
                       ),
                     ],

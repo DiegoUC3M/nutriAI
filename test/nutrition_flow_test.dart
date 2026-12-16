@@ -2707,6 +2707,82 @@ void main() {
       expect(scaledGrams, findsNothing);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('$language: copies one recipe with its cooking quantities', (
+      tester,
+    ) async {
+      _phoneSize(tester, width: 360);
+      final recipe = recipeById['macarrones_bolonesa']!;
+      final dish = MealItem.fromRecipe(recipe, 1.25);
+      final clipboardWrites = <MethodCall>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') clipboardWrites.add(call);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: [
+              DietDay(
+                dayNumber: 1,
+                meals: [
+                  Meal(name: 'Almuerzo', items: [dish]),
+                  const Meal(
+                    name: 'Merienda',
+                    items: [MealItem('Avena', 50, 20, 10, 400)],
+                  ),
+                ],
+              ),
+            ],
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: () {},
+            onGoToShoppingList: () {},
+          ),
+          language: language,
+        ),
+      );
+
+      final spanish = language == 'es';
+      await tester.tap(
+        find.text(
+          spanish ? 'Ingredientes y preparación' : 'Ingredients and preparation',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(spanish ? '2× la cantidad del plan' : '2× planned amount').last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(spanish ? 'Copiar receta' : 'Copy recipe'));
+      await tester.pumpAndSettle();
+
+      final expected = [
+        spanish ? recipe.name : recipe.nameEn,
+        '',
+        '• Pasta: 500 g',
+        spanish ? '• Ternera: 300 g' : '• Beef: 300 g',
+        spanish ? '• Tomate: 375 g' : '• Tomato: 375 g',
+        spanish ? '• Cebolla: 100 g' : '• Onion: 100 g',
+        spanish ? '• Zanahoria: 100 g' : '• Carrot: 100 g',
+        spanish ? '• Aceite de oliva: 20 g' : '• Olive oil: 20 g',
+        '',
+        spanish ? recipe.preparation : recipe.preparationEn,
+      ].join('\n');
+      expect(clipboardWrites.single.arguments, {'text': expected});
+      expect(
+        find.text(spanish ? 'Receta copiada' : 'Recipe copied'),
+        findsOneWidget,
+      );
+    });
   }
 
   testWidgets(
