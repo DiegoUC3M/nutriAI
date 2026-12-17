@@ -3,6 +3,9 @@ import '../../../l10n/app_localizations.dart';
 import '../../../theme/app_theme.dart';
 
 class StepDaysSelection extends StatelessWidget {
+  static const _minDays = 1;
+  static const _maxDays = 30;
+
   final int days;
   final ValueChanged<int> onDaysChanged;
 
@@ -40,41 +43,64 @@ class StepDaysSelection extends StatelessWidget {
           const SizedBox(height: 48),
 
           // Número central grande
-          Center(
-            child: Container(
-              width: 160,
-              height: 160,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.primary.withValues(alpha: 0.08),
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.3),
-                  width: 3,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton.outlined(
+                icon: const Icon(Icons.remove),
+                color: AppColors.primary,
+                tooltip: l10n.removePlanDay,
+                onPressed: days > _minDays
+                    ? () => onDaysChanged(days - 1)
+                    : null,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  width: 160,
+                  height: 160,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.primary.withValues(alpha: 0.08),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.3),
+                      width: 3,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '$days',
+                        style: const TextStyle(
+                          fontSize: 56,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      Text(
+                        l10n.daysUnit(days),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textMuted,
+                          letterSpacing: 2,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    '$days',
-                    style: const TextStyle(
-                      fontSize: 56,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  Text(
-                    l10n.daysUnit(days),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textMuted,
-                      letterSpacing: 2,
-                    ),
-                  ),
-                ],
+              const SizedBox(width: 8),
+              IconButton.outlined(
+                icon: const Icon(Icons.add),
+                color: AppColors.primary,
+                tooltip: l10n.addPlanDay,
+                onPressed: days < _maxDays
+                    ? () => onDaysChanged(days + 1)
+                    : null,
               ),
-            ),
+            ],
           ),
           const SizedBox(height: 40),
 
@@ -90,9 +116,10 @@ class StepDaysSelection extends StatelessWidget {
             ),
             child: Slider(
               value: days.toDouble(),
-              min: 1,
-              max: 30,
-              divisions: 29,
+              min: _minDays.toDouble(),
+              max: _maxDays.toDouble(),
+              divisions: _maxDays - _minDays,
+              semanticFormatterCallback: (v) => l10n.nDays(v.round()),
               onChanged: (v) => onDaysChanged(v.round()),
             ),
           ),
@@ -145,9 +172,9 @@ class StepDaysSelection extends StatelessWidget {
                 onTap: () => onDaysChanged(21),
               ),
               _QuickDayButton(
-                label: l10n.nDays(30),
-                isSelected: days == 30,
-                onTap: () => onDaysChanged(30),
+                label: l10n.nDays(_maxDays),
+                isSelected: days == _maxDays,
+                onTap: () => onDaysChanged(_maxDays),
               ),
             ],
           ),

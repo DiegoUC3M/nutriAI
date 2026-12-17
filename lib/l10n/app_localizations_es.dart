@@ -330,6 +330,12 @@ class AppLocalizationsEs extends AppLocalizations {
       'Elige la duración de tu plan de dieta. Máximo 30 días.';
 
   @override
+  String get removePlanDay => 'Quitar un día';
+
+  @override
+  String get addPlanDay => 'Añadir un día';
+
+  @override
   String daysUnit(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

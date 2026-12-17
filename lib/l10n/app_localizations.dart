@@ -689,6 +689,18 @@ abstract class AppLocalizations {
   /// **'Choose your diet plan duration. Maximum 30 days.'**
   String get daysSubtitle;
 
+  /// No description provided for @removePlanDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove one day'**
+  String get removePlanDay;
+
+  /// No description provided for @addPlanDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Add one day'**
+  String get addPlanDay;
+
   /// No description provided for @daysUnit.
   ///
   /// In en, this message translates to:

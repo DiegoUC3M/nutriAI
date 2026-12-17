@@ -27,6 +27,66 @@ void main() {
   useTestCatalog();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  for (final (language, removeLabel, addLabel, presetLabel) in [
+    ('en', 'Remove one day', 'Add one day', '14 days'),
+    ('es', 'Quitar un día', 'Añadir un día', '14 días'),
+  ]) {
+    testWidgets('adjusts plan duration one day at a time ($language)', (
+      tester,
+    ) async {
+      _phoneSize(tester, width: 320);
+      var days = 1;
+      await tester.pumpWidget(
+        _app(
+          StatefulBuilder(
+            builder: (context, setState) => StepDaysSelection(
+              days: days,
+              onDaysChanged: (value) => setState(() => days = value),
+            ),
+          ),
+          language: language,
+        ),
+      );
+
+      final remove = find.widgetWithIcon(IconButton, Icons.remove);
+      final add = find.widgetWithIcon(IconButton, Icons.add);
+      final slider = find.byType(Slider);
+
+      expect(tester.widget<IconButton>(remove).tooltip, removeLabel);
+      expect(tester.widget<IconButton>(add).tooltip, addLabel);
+      expect(tester.widget<IconButton>(remove).onPressed, isNull);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(days, 2);
+      expect(tester.widget<Slider>(slider).value, 2);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(days, 1);
+      expect(tester.widget<IconButton>(remove).onPressed, isNull);
+
+      await tester.tap(find.text(presetLabel));
+      await tester.pumpAndSettle();
+      expect(days, 14);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(days, 15);
+      expect(find.text('15'), findsOneWidget);
+
+      await tester.tapAt(
+        tester
+            .getCenter(slider)
+            .translate(tester.getSize(slider).width / 2 - 2, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(days, 30);
+      expect(tester.widget<IconButton>(add).onPressed, isNull);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(days, 29);
+      expect(tester.widget<IconButton>(add).onPressed, isNotNull);
+    });
+  }
+
   group('Meal completion tracking', () {
     const days = [
       DietDay(

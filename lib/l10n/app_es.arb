@@ -109,6 +109,8 @@
 
   "howManyDays": "¿Cuántos días?",
   "daysSubtitle": "Elige la duración de tu plan de dieta. Máximo 30 días.",
+  "removePlanDay": "Quitar un día",
+  "addPlanDay": "Añadir un día",
   "daysUnit": "{count, plural, =1{DÍA} other{DÍAS}}",
   "oneDay": "1 día",
   "thirtyDays": "30 días",
