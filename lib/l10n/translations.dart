@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import '../models/diet_plan.dart';
+
 /// Translates data-level strings (food names, allergens, groups, meal slots, etc.)
 /// from the canonical Spanish form to the device locale.
 String tr(String text, Locale locale) {
@@ -34,6 +36,13 @@ String trMealItem(String name, Locale locale) {
 
   return '${_en[core] ?? core}$suffix';
 }
+
+/// Dish name in the user's language. Recipes carry their English name;
+/// plans saved before 1.0.7 only have the Spanish item text.
+String mealItemDisplayName(MealItem item, Locale locale) =>
+    locale.languageCode == 'en' && item.nameEn != null
+    ? item.nameEn!
+    : trMealItem(item.name, locale);
 
 // ─── Cooking methods ─────────────────────────────────────────────
 

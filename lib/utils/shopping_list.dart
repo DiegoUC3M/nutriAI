@@ -1,5 +1,7 @@
 import 'dart:ui' show Locale;
 
+import 'package:intl/intl.dart';
+
 import '../data/food_database.dart';
 import '../models/diet_plan.dart';
 
@@ -15,52 +17,19 @@ class ShoppingListItem {
 /// Aggregate the actual saved ingredients, independent of recipe titles.
 Map<String, List<ShoppingListItem>> buildShoppingList(List<DietDay> days) {
   final totals = <String, ShoppingListItem>{};
-  void add(String id, String name, String category, double grams) {
-    final previous = totals[id];
-    totals[id] = ShoppingListItem(
-      id,
-      name,
-      category,
-      (previous?.grams ?? 0) + grams,
-    );
-  }
-
   for (final day in days) {
     for (final meal in day.meals) {
       for (final item in meal.items) {
-        if (item.ingredients.isNotEmpty) {
-          for (final ingredient in item.ingredients) {
-            add(
-              ingredient.foodId,
-              ingredient.name,
-              shoppingLabel(ingredient.category),
-              ingredient.grams,
-            );
-          }
-        } else {
-          // A loose food carries its id; plans of the old single-food
-          // generator only the name. Unknown legacy combinations stay as
-          // saved: do not invent a split.
-          final loose = item.foodId == null ? null : foodById[item.foodId];
-          final name = loose?.name ?? _legacyFoodName(item.name);
-          final food = loose ?? foodByName[name];
-          final grams = item.grams > 0
-              ? item.grams
-              : double.tryParse(
-                      RegExp(
-                            r'\(([\d.]+)g\)',
-                          ).firstMatch(item.name)?.group(1) ??
-                          '',
-                    ) ??
-                    0;
-          add(
-            food?.id ?? 'legacy:$name',
-            name,
-            food == null
-                ? '🧴 Suplementos y otros'
-                : shoppingLabel(food.category),
-            grams,
-          );
+        for (final ingredient in _shoppingItemsFor(item)) {
+          final previous = totals[ingredient.id];
+          totals[ingredient.id] = previous == null
+              ? ingredient
+              : ShoppingListItem(
+                  ingredient.id,
+                  ingredient.name,
+                  ingredient.category,
+                  previous.grams + ingredient.grams,
+                );
         }
       }
     }
@@ -80,6 +49,63 @@ Map<String, List<ShoppingListItem>> buildShoppingList(List<DietDay> days) {
         category: totals.values.where((i) => i.category == category).toList()
           ..sort((a, b) => a.name.compareTo(b.name)),
   };
+}
+
+Iterable<({int dayIndex, String mealName, MealItem item, double grams})>
+shoppingItemUses(List<DietDay> days, String id) sync* {
+  for (var index = 0; index < days.length; index++) {
+    for (final meal in days[index].meals) {
+      for (final item in meal.items) {
+        double? grams;
+        for (final ingredient in _shoppingItemsFor(item)) {
+          if (ingredient.id == id) {
+            grams = (grams ?? 0) + ingredient.grams;
+          }
+        }
+        if (grams != null) {
+          yield (
+            dayIndex: index,
+            mealName: meal.name,
+            item: item,
+            grams: grams,
+          );
+        }
+      }
+    }
+  }
+}
+
+Iterable<ShoppingListItem> _shoppingItemsFor(MealItem item) sync* {
+  if (item.ingredients.isNotEmpty) {
+    for (final ingredient in item.ingredients) {
+      yield ShoppingListItem(
+        ingredient.foodId,
+        ingredient.name,
+        shoppingLabel(ingredient.category),
+        ingredient.grams,
+      );
+    }
+    return;
+  }
+
+  // A loose food carries its id; plans of the old single-food
+  // generator only the name. Unknown legacy combinations stay as
+  // saved: do not invent a split.
+  final loose = item.foodId == null ? null : foodById[item.foodId];
+  final name = loose?.name ?? _legacyFoodName(item.name);
+  final food = loose ?? foodByName[name];
+  final grams = item.grams > 0
+      ? item.grams
+      : double.tryParse(
+              RegExp(r'\(([\d.]+)g\)').firstMatch(item.name)?.group(1) ?? '',
+            ) ??
+            0;
+  yield ShoppingListItem(
+    food?.id ?? 'legacy:$name',
+    name,
+    food == null ? '🧴 Suplementos y otros' : shoppingLabel(food.category),
+    grams,
+  );
 }
 
 String _legacyFoodName(String name) {
@@ -140,4 +166,11 @@ String formatShoppingQuantity(ShoppingListItem item, Locale locale) {
   }
   if (item.grams >= 1000) return '${(item.grams / 1000).toStringAsFixed(1)} kg';
   return '${item.grams.round()} g';
+}
+
+String formatShoppingUseQuantity(String id, double grams, Locale locale) {
+  final format = NumberFormat.decimalPattern(locale.toLanguageTag())
+    ..maximumFractionDigits = 1;
+  final unit = foodById[id]?.defaultUnit == 'ml' ? 'ml' : 'g';
+  return '${format.format(grams)} $unit';
 }

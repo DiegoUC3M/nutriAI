@@ -226,6 +226,12 @@
   "shoppingSearchLabel": "Search ingredients",
   "clearShoppingSearch": "Clear ingredient search",
   "shoppingSearchNoResults": "No matching ingredients.",
+  "shoppingItemUsesFor": "{ingredient} by meal",
+  "@shoppingItemUsesFor": {
+    "placeholders": {
+      "ingredient": { "type": "String" }
+    }
+  },
   "shoppingDayRange": "Days to shop for",
   "shoppingAllDays": "All days",
   "shoppingWeekN": "Week {n}",
