@@ -763,13 +763,6 @@ class _StepDietResultState extends State<StepDietResult> {
   }
 }
 
-/// Dish name in the user's language. Recipes carry their English name;
-/// plans saved before 1.0.7 only have the Spanish item text.
-String mealItemDisplayName(MealItem item, Locale locale) =>
-    locale.languageCode == 'en' && item.nameEn != null
-    ? item.nameEn!
-    : trMealItem(item.name, locale);
-
 String _formatGrams(double grams) =>
     grams.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
 

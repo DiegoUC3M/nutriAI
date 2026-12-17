@@ -559,6 +559,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shoppingSearchNoResults => 'No matching ingredients.';
 
   @override
+  String shoppingItemUsesFor(String ingredient) {
+    return '$ingredient by meal';
+  }
+
+  @override
   String get shoppingDayRange => 'Days to shop for';
 
   @override

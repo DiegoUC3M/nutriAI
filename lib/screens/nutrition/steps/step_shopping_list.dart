@@ -373,6 +373,49 @@ class _StepShoppingListState extends State<StepShoppingList> {
     );
   }
 
+  Future<void> _showShoppingItemUses(ShoppingListItem item) {
+    final l10n = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context);
+    final startDayIndex = _startDayIndex;
+    final uses = shoppingItemUses(_selectedDays, item.id).toList();
+
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.shoppingItemUsesFor(tr(item.name, locale))),
+        scrollable: true,
+        content: SizedBox(
+          width: 400,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final use in uses)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(mealItemDisplayName(use.item, locale)),
+                  subtitle: Text(
+                    '${l10n.dayN(startDayIndex + use.dayIndex + 1)}'
+                    ' · ${tr(use.mealName, locale)}',
+                  ),
+                  trailing: use.grams <= 0
+                      ? null
+                      : Text(
+                          formatShoppingUseQuantity(item.id, use.grams, locale),
+                        ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDayRangeSelector(AppLocalizations l10n, int totalDays) {
     final weekCount = (totalDays / 7).ceil();
     return Container(
@@ -740,7 +783,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
               ...category.value.map((entry) {
                 final isChecked = checkedItems.contains(entry.id);
                 final borderRadius = BorderRadius.circular(10);
-                return MergeSemantics(
+                final checkboxTile = MergeSemantics(
                   child: Semantics(
                     checked: isChecked,
                     child: AnimatedContainer(
@@ -821,6 +864,19 @@ class _StepShoppingListState extends State<StepShoppingList> {
                       ),
                     ),
                   ),
+                );
+                return Row(
+                  children: [
+                    Expanded(child: checkboxTile),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: IconButton(
+                        tooltip: l10n.shoppingItemUsesFor(tr(entry.name, locale)),
+                        onPressed: () => _showShoppingItemUses(entry),
+                        icon: const Icon(Icons.receipt_long_outlined),
+                      ),
+                    ),
+                  ],
                 );
               }),
               const SizedBox(height: 16),

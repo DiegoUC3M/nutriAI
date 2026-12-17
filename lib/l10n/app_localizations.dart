@@ -1061,6 +1061,12 @@ abstract class AppLocalizations {
   /// **'No matching ingredients.'**
   String get shoppingSearchNoResults;
 
+  /// No description provided for @shoppingItemUsesFor.
+  ///
+  /// In en, this message translates to:
+  /// **'{ingredient} by meal'**
+  String shoppingItemUsesFor(String ingredient);
+
   /// No description provided for @shoppingDayRange.
   ///
   /// In en, this message translates to:

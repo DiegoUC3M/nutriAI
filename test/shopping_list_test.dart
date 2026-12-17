@@ -677,6 +677,98 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    for (final (
+          language,
+          ingredient,
+          label,
+          firstDay,
+          secondDay,
+          close,
+          amount,
+        )
+        in [
+      (
+        'es',
+        'Plátano',
+        'Plátano por comida',
+        'Día 1 · Desayuno',
+        'Día 2 · Merienda',
+        'Cerrar',
+        '112,5 g',
+      ),
+      (
+        'en',
+        'Banana',
+        'Banana by meal',
+        'Day 1 · Breakfast',
+        'Day 2 · Snack',
+        'Close',
+        '112.5 g',
+      ),
+    ]) {
+      testWidgets('shows ingredient uses for the selected range ($language)', (
+        tester,
+      ) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.binding.setSurfaceSize(const Size(420, 1000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final shake = MealItem.fromRecipe(
+          recipeById['batido_soja_platano']!,
+          1.125,
+        );
+        await tester.pumpWidget(
+          buildList([
+            const DietDay(
+              dayNumber: 1,
+              meals: [
+                Meal(
+                  name: 'Desayuno',
+                  items: [MealItem('Plátano (120g)', 0, 0, 0, 0)],
+                ),
+              ],
+            ),
+            DietDay(
+              dayNumber: 2,
+              meals: [Meal(name: 'Merienda', items: [shake])],
+            ),
+          ], language: language),
+        );
+        await tester.pumpAndSettle();
+
+        final details = find.byTooltip(label);
+        await tester.tap(details);
+        await tester.pumpAndSettle();
+        expect(find.text(label), findsOneWidget);
+        expect(find.text(firstDay), findsOneWidget);
+        expect(find.text(secondDay), findsOneWidget);
+        expect(find.text('120 g'), findsOneWidget);
+        expect(find.text(amount), findsOneWidget);
+        expect(
+          find.text(language == 'en' ? shake.nameEn! : shake.name),
+          findsOneWidget,
+        );
+        await tester.tap(find.widgetWithText(TextButton, close));
+        await tester.pumpAndSettle();
+        expect(find.text(ingredient), findsOneWidget);
+        expect(
+          find.text(language == 'en' ? '0 / 2 purchased' : '0 / 2 comprados'),
+          findsOneWidget,
+        );
+
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_from_day_dropdown'),
+          language == 'en' ? 'Day 2' : 'Día 2',
+        );
+        await tester.tap(details);
+        await tester.pumpAndSettle();
+        expect(find.text(firstDay), findsNothing);
+        expect(find.text(secondDay), findsOneWidget);
+        expect(find.text('120 g'), findsNothing);
+        expect(find.text(amount), findsOneWidget);
+      });
+    }
+
     testWidgets('hides day-range selector on a single-day plan', (
       tester,
     ) async {
