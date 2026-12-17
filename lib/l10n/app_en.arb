@@ -125,6 +125,8 @@
 
   "howManyDays": "How many days?",
   "daysSubtitle": "Choose your diet plan duration. Maximum 30 days.",
+  "removePlanDay": "Remove one day",
+  "addPlanDay": "Add one day",
   "daysUnit": "{count, plural, =1{DAY} other{DAYS}}",
   "@daysUnit": {
     "placeholders": {
