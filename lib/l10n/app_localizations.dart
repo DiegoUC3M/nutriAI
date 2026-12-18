@@ -815,6 +815,12 @@ abstract class AppLocalizations {
   /// **'Plan overview'**
   String get planOverview;
 
+  /// No description provided for @nextPendingMeal.
+  ///
+  /// In en, this message translates to:
+  /// **'Next pending meal'**
+  String get nextPendingMeal;
+
   /// No description provided for @searchPlan.
   ///
   /// In en, this message translates to:

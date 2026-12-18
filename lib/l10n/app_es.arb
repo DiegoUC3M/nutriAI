@@ -132,6 +132,7 @@
   "caloriesLabel": "Calorías",
   "dailyMacroTarget": "Objetivo: {value}",
   "planOverview": "Resumen del plan",
+  "nextPendingMeal": "Siguiente comida pendiente",
   "searchPlan": "Buscar en el plan",
   "searchPlanHint": "Receta o ingrediente",
   "searchPlanNoResults": "No se encontraron recetas ni ingredientes",

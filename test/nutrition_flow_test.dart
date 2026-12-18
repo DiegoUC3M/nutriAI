@@ -113,6 +113,103 @@ void main() {
       ),
     ];
 
+    Future<void> openPlan(WidgetTester tester) async {
+      await tester.pumpWidget(
+        _app(
+          StepDietResult(
+            dietDays: days,
+            isGenerating: false,
+            onRegenerate: () {},
+            onNewDiet: null,
+            onGoToShoppingList: () {},
+          ),
+          language: 'en',
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final jump = find.text('Next pending meal');
+    final mark = find.byTooltip('Mark meal as eaten');
+
+    testWidgets('jumps to a pending meal below the current viewport', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(480, 480));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({
+        StepDietResult.completedMealsPrefsKey: jsonEncode({
+          'diet': dietPlanSignature(days),
+          'completed': [StepDietResult.mealCompletionKey(0, 0)],
+        }),
+      });
+      await openPlan(tester);
+
+      final lunch = find.text('Lunch').hitTestable();
+      expect(lunch, findsNothing);
+      await tester.tap(jump);
+      await tester.pumpAndSettle();
+
+      expect(lunch, findsOneWidget);
+      expect(mark.hitTestable(), findsOneWidget);
+      expect(find.text('Chicken'), findsOneWidget);
+      expect(find.byTooltip('Unmark meal as eaten'), findsOneWidget);
+    });
+
+    testWidgets('jumps forward when all meals on the current day are eaten', (
+      tester,
+    ) async {
+      _phoneSize(tester);
+      await openPlan(tester);
+      expect(jump, findsNothing);
+
+      for (var index = 0; index < days.first.meals.length; index++) {
+        await tester.tap(mark.first);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(jump);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Eggs').hitTestable(), findsOneWidget);
+      expect(mark.hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('jumps back to the first day with no meals completed', (
+      tester,
+    ) async {
+      await openPlan(tester);
+      await tester.tap(find.text('Day 2'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Eggs').hitTestable(), findsOneWidget);
+      await tester.tap(jump);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Oats').hitTestable(), findsOneWidget);
+      expect(jump, findsNothing);
+    });
+
+    testWidgets('hides the jump after all meals are completed', (tester) async {
+      _phoneSize(tester);
+      await openPlan(tester);
+      for (var index = 0; index < days.first.meals.length; index++) {
+        await tester.tap(mark.first);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Day 2'));
+      await tester.pumpAndSettle();
+      expect(jump, findsOneWidget);
+
+      await tester.tap(mark);
+      await tester.pumpAndSettle();
+
+      expect(jump, findsNothing);
+      expect(find.text('1 / 1 meals completed'), findsOneWidget);
+      await tester.tap(find.text('Day 1'));
+      await tester.pumpAndSettle();
+      expect(jump, findsNothing);
+    });
+
     for (final (language, markTooltip, unmarkTooltip, progress1, kcal1, progress2, kcal2) in [
       (
         'en',
