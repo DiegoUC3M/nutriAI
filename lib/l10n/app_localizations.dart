@@ -1061,6 +1061,54 @@ abstract class AppLocalizations {
   /// **'No matching ingredients.'**
   String get shoppingSearchNoResults;
 
+  /// No description provided for @shoppingSearchAllItemsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Search shopping list'**
+  String get shoppingSearchAllItemsLabel;
+
+  /// No description provided for @clearShoppingSearchAllItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear shopping list search'**
+  String get clearShoppingSearchAllItems;
+
+  /// No description provided for @shoppingSearchAllItemsNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching items.'**
+  String get shoppingSearchAllItemsNoResults;
+
+  /// No description provided for @customShoppingItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom items'**
+  String get customShoppingItems;
+
+  /// No description provided for @addCustomShoppingItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Add custom item'**
+  String get addCustomShoppingItem;
+
+  /// No description provided for @customShoppingItemName.
+  ///
+  /// In en, this message translates to:
+  /// **'Item name'**
+  String get customShoppingItemName;
+
+  /// No description provided for @addCustomShoppingItemAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get addCustomShoppingItemAction;
+
+  /// No description provided for @removeCustomShoppingItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {item}'**
+  String removeCustomShoppingItem(String item);
+
   /// No description provided for @shoppingItemUsesFor.
   ///
   /// In en, this message translates to:
@@ -1124,7 +1172,7 @@ abstract class AppLocalizations {
   /// No description provided for @uncheckAllMessage.
   ///
   /// In en, this message translates to:
-  /// **'All purchased items will be marked as left to buy. Your shopping list won\'t change.'**
+  /// **'Purchased ingredients for the selected days will be marked as left to buy. Custom items won\'t change.'**
   String get uncheckAllMessage;
 
   /// No description provided for @purchasedProgress.

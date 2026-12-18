@@ -564,6 +564,33 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shoppingSearchNoResults => 'No se encontraron ingredientes.';
 
   @override
+  String get shoppingSearchAllItemsLabel => 'Buscar en la lista de la compra';
+
+  @override
+  String get clearShoppingSearchAllItems =>
+      'Borrar búsqueda en la lista de la compra';
+
+  @override
+  String get shoppingSearchAllItemsNoResults => 'No se encontraron artículos.';
+
+  @override
+  String get customShoppingItems => 'Artículos personalizados';
+
+  @override
+  String get addCustomShoppingItem => 'Añadir artículo personalizado';
+
+  @override
+  String get customShoppingItemName => 'Nombre del artículo';
+
+  @override
+  String get addCustomShoppingItemAction => 'Añadir';
+
+  @override
+  String removeCustomShoppingItem(String item) {
+    return 'Eliminar $item';
+  }
+
+  @override
   String shoppingItemUsesFor(String ingredient) {
     return '$ingredient por comida';
   }
@@ -603,7 +630,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get uncheckAllMessage =>
-      'Todos los ingredientes comprados volverán a aparecer como pendientes. Tu lista de la compra no cambiará.';
+      'Los ingredientes comprados de los días seleccionados volverán a aparecer como pendientes. Los artículos personalizados no cambiarán.';
 
   @override
   String purchasedProgress(int checked, int total) {

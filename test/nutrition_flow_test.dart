@@ -1075,7 +1075,7 @@ void main() {
       );
     }
 
-    testWidgets('Confirming clears the plan and Shopping tab', (tester) async {
+    testWidgets('Confirming clears the plan and its shopping ingredients', (tester) async {
       final prefs = await _openPlanWithCheckedShopping(tester, 'es');
 
       await tester.tap(find.text('Preferencias'));
@@ -1098,7 +1098,8 @@ void main() {
       await tester.tap(find.text('COMPRA'));
       await tester.pumpAndSettle();
       expect(find.text('Sin lista de compra'), findsOneWidget);
-      expect(find.byType(StepShoppingList), findsNothing);
+      expect(find.text('Copiar lista de la compra'), findsNothing);
+      expect(find.text('Añadir artículo personalizado'), findsOneWidget);
     });
   });
 

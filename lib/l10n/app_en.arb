@@ -226,6 +226,19 @@
   "shoppingSearchLabel": "Search ingredients",
   "clearShoppingSearch": "Clear ingredient search",
   "shoppingSearchNoResults": "No matching ingredients.",
+  "shoppingSearchAllItemsLabel": "Search shopping list",
+  "clearShoppingSearchAllItems": "Clear shopping list search",
+  "shoppingSearchAllItemsNoResults": "No matching items.",
+  "customShoppingItems": "Custom items",
+  "addCustomShoppingItem": "Add custom item",
+  "customShoppingItemName": "Item name",
+  "addCustomShoppingItemAction": "Add",
+  "removeCustomShoppingItem": "Remove {item}",
+  "@removeCustomShoppingItem": {
+    "placeholders": {
+      "item": {"type": "String"}
+    }
+  },
   "shoppingItemUsesFor": "{ingredient} by meal",
   "@shoppingItemUsesFor": {
     "placeholders": {
@@ -257,7 +270,7 @@
   },
   "uncheckAll": "Uncheck all",
   "uncheckAllTitle": "Uncheck all items?",
-  "uncheckAllMessage": "All purchased items will be marked as left to buy. Your shopping list won't change.",
+  "uncheckAllMessage": "Purchased ingredients for the selected days will be marked as left to buy. Custom items won't change.",
   "purchasedProgress": "{checked} / {total} purchased",
   "@purchasedProgress": {
     "placeholders": {

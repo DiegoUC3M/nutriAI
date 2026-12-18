@@ -559,6 +559,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shoppingSearchNoResults => 'No matching ingredients.';
 
   @override
+  String get shoppingSearchAllItemsLabel => 'Search shopping list';
+
+  @override
+  String get clearShoppingSearchAllItems => 'Clear shopping list search';
+
+  @override
+  String get shoppingSearchAllItemsNoResults => 'No matching items.';
+
+  @override
+  String get customShoppingItems => 'Custom items';
+
+  @override
+  String get addCustomShoppingItem => 'Add custom item';
+
+  @override
+  String get customShoppingItemName => 'Item name';
+
+  @override
+  String get addCustomShoppingItemAction => 'Add';
+
+  @override
+  String removeCustomShoppingItem(String item) {
+    return 'Remove $item';
+  }
+
+  @override
   String shoppingItemUsesFor(String ingredient) {
     return '$ingredient by meal';
   }
@@ -598,7 +624,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get uncheckAllMessage =>
-      'All purchased items will be marked as left to buy. Your shopping list won\'t change.';
+      'Purchased ingredients for the selected days will be marked as left to buy. Custom items won\'t change.';
 
   @override
   String purchasedProgress(int checked, int total) {

@@ -656,7 +656,7 @@ void main() {
       ),
     ];
 
-    Widget buildList(List<DietDay> diet, {String language = 'es'}) =>
+    Widget buildList(List<DietDay>? diet, {String language = 'es'}) =>
         MaterialApp(
           locale: Locale(language),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -676,6 +676,134 @@ void main() {
       await tester.tap(find.text(dayText).last);
       await tester.pumpAndSettle();
     }
+
+    for (final (language, add, submit, customHeading, copy, copyRemaining) in [
+      (
+        'en',
+        'Add custom item',
+        'Add',
+        'Custom items',
+        'Copy shopping list',
+        'Copy remaining items',
+      ),
+      (
+        'es',
+        'Añadir artículo personalizado',
+        'Añadir',
+        'Artículos personalizados',
+        'Copiar lista de la compra',
+        'Copiar lo que falta',
+      ),
+    ]) {
+      testWidgets('copies custom items with the selected range ($language)', (
+        tester,
+      ) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.binding.setSurfaceSize(const Size(390, 1100));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final copies = <String>[];
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            copies.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+
+        await tester.pumpWidget(buildList(threeDayDiet, language: language));
+        await tester.pumpAndSettle();
+
+        Future<void> addItem(String name) async {
+          await tester.tap(find.byTooltip(add));
+          await tester.pumpAndSettle();
+          final dialog = find.byType(AlertDialog);
+          final field = find.descendant(
+            of: dialog,
+            matching: find.byType(TextField),
+          );
+          final button = find.widgetWithText(FilledButton, submit);
+          expect(tester.widget<FilledButton>(button).onPressed, isNull);
+          await tester.enterText(field, '   ');
+          expect(tester.widget<FilledButton>(button).onPressed, isNull);
+          await tester.enterText(field, '  $name  ');
+          await tester.pumpAndSettle();
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+
+        await addItem('Jabón');
+        await addItem('Papel de cocina');
+        await tester.tap(find.widgetWithText(CheckboxListTile, 'Jabón'));
+        await tester.pumpAndSettle();
+
+        final dayOne = language == 'en' ? 'Day 1' : 'Día 1';
+        await selectDropdownDay(
+          tester,
+          const Key('shopping_to_day_dropdown'),
+          dayOne,
+        );
+        expect(
+          tester
+              .widget<CheckboxListTile>(
+                find.widgetWithText(CheckboxListTile, 'Jabón'),
+              )
+              .value,
+          isTrue,
+        );
+        expect(
+          find.text(language == 'en' ? '0 / 1 purchased' : '0 / 1 comprados'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text(copy));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(copyRemaining));
+        await tester.pumpAndSettle();
+        expect(copies[0], contains('($dayOne)'));
+        expect(
+          copies[0],
+          endsWith('$customHeading\n• Jabón\n• Papel de cocina'),
+        );
+        expect(copies[1], endsWith('$customHeading\n• Papel de cocina'));
+        expect(copies[1], isNot(contains('Jabón')));
+      });
+    }
+
+    testWidgets('custom items and their checkboxes persist without a plan', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(buildList(null, language: 'en'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add custom item'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Paper towels');
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      final tile = find.widgetWithText(CheckboxListTile, 'Paper towels');
+      expect(tester.widget<CheckboxListTile>(tile).value, isFalse);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(buildList(threeDayDiet, language: 'en'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(tile).value, isTrue);
+      await tester.pumpWidget(buildList(null, language: 'en'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(tile).value, isTrue);
+      await tester.tap(find.byTooltip('Remove Paper towels'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(buildList(null, language: 'en'));
+      await tester.pumpAndSettle();
+      expect(tile, findsNothing);
+    });
 
     for (final (
           language,

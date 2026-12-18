@@ -13,8 +13,9 @@ import '../../../utils/shopping_list.dart';
 
 class StepShoppingList extends StatefulWidget {
   final List<DietDay>? dietDays;
+  final Widget? emptyPlan;
 
-  const StepShoppingList({super.key, required this.dietDays});
+  const StepShoppingList({super.key, required this.dietDays, this.emptyPlan});
 
   static const checkedItemsPrefsKey = 'shopping_checked';
 
@@ -114,9 +115,13 @@ class StepShoppingList extends StatefulWidget {
 }
 
 class _StepShoppingListState extends State<StepShoppingList> {
+  static const _customItemsPrefsKey = 'shopping_custom_items';
+
   final Set<String> _fullCheckedItems = {};
   final Map<String, Set<String>> _rangeCheckedItems = {};
+  final _customItems = <({String name, bool checked})>[];
   final _searchController = TextEditingController();
+  SharedPreferences? _customItemsPrefs;
   Map<String, List<ShoppingListItem>>? _shoppingList;
   int _totalItems = 0;
   String? _dietSignature;
@@ -141,6 +146,88 @@ class _StepShoppingListState extends State<StepShoppingList> {
       ? _fullCheckedItems
       : (_rangeCheckedItems[_rangeKey] ?? const {});
 
+  Iterable<MapEntry<String, List<ShoppingListItem>>> get _categories =>
+      _shoppingList?.entries ?? const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreCustomItems();
+  }
+
+  Future<void> _restoreCustomItems() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final saved = prefs.getString(_customItemsPrefsKey);
+    final items = <({String name, bool checked})>[];
+    if (saved != null) {
+      try {
+        if (jsonDecode(saved) case final List<dynamic> entries) {
+          for (final entry in entries) {
+            if (entry case {'name': String name, 'checked': bool checked}) {
+              items.add((name: name, checked: checked));
+            }
+          }
+        }
+      } on FormatException {
+        debugPrint('Unable to restore custom shopping items');
+      }
+    }
+    setState(() {
+      _customItemsPrefs = prefs;
+      _customItems.addAll(items);
+    });
+  }
+
+  Future<void> _saveCustomItems() async {
+    await _customItemsPrefs!.setString(
+      _customItemsPrefsKey,
+      jsonEncode([
+        for (final item in _customItems)
+          {'name': item.name, 'checked': item.checked},
+      ]),
+    );
+  }
+
+  Future<void> _addCustomItem() async {
+    final l10n = AppLocalizations.of(context)!;
+    var name = '';
+    final added = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(l10n.addCustomShoppingItem),
+          content: TextField(
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(labelText: l10n.customShoppingItemName),
+            onChanged: (value) => setDialogState(() => name = value.trim()),
+            onSubmitted: (_) {
+              if (name.isNotEmpty) Navigator.pop(dialogContext, name);
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+              ),
+            ),
+            FilledButton(
+              onPressed: name.isEmpty
+                  ? null
+                  : () => Navigator.pop(dialogContext, name),
+              child: Text(l10n.addCustomShoppingItemAction),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || added == null) return;
+    setState(() => _customItems.add((name: added, checked: false)));
+    await _saveCustomItems();
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -154,6 +241,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
       _fullCheckedItems.clear();
       _rangeCheckedItems.clear();
       _shoppingList = null;
+      _totalItems = 0;
       _dietSignature = null;
       _hasRestoredForSignature = false;
       _startDayIndex = 0;
@@ -345,7 +433,7 @@ class _StepShoppingListState extends State<StepShoppingList> {
                 _endDayIndex + 1,
               );
     final text = StringBuffer(heading);
-    for (final category in _shoppingList!.entries) {
+    for (final category in _categories) {
       final items = onlyRemaining
           ? category.value.where((item) => !checkedItems.contains(item.id))
           : category.value;
@@ -356,6 +444,15 @@ class _StepShoppingListState extends State<StepShoppingList> {
           '\n• ${tr(entry.name, locale)} — '
           '${formatShoppingQuantity(entry, locale)}',
         );
+      }
+    }
+    final customItems = onlyRemaining
+        ? _customItems.where((item) => !item.checked)
+        : _customItems;
+    if (customItems.isNotEmpty) {
+      text.write('\n\n${l10n.customShoppingItems}');
+      for (final item in customItems) {
+        text.write('\n• ${item.name}');
       }
     }
 
@@ -536,97 +633,118 @@ class _StepShoppingListState extends State<StepShoppingList> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context);
-    if (widget.dietDays == null || widget.dietDays!.isEmpty) {
-      return Center(
-        child: Text(
-          l10n.generateDietFirst,
-          style: const TextStyle(color: AppColors.textSecondary),
-        ),
-      );
-    }
 
     _buildList();
     final checkedItems = _activeCheckedItems;
     final checkedCount = checkedItems.length;
     final progress = _totalItems > 0 ? checkedCount / _totalItems : 0.0;
-    final categories = _shoppingList!.entries;
+    final categories = _categories;
+    final itemCount = _totalItems + _customItems.length;
+    final purchasedCount =
+        checkedCount + _customItems.where((item) => item.checked).length;
     final query = normalizeFoodSearch(_searchController.text.trim());
     final isSearching = query.isNotEmpty;
+    final visibleCustomItems = _customItems.indexed.where(
+      (entry) =>
+          (!_showOnlyPending || !entry.$2.checked) &&
+          (!isSearching || normalizeFoodSearch(entry.$2.name).contains(query)),
+    );
     final visibleCategories = _showOnlyPending || isSearching
         ? categories
-            .map(
-              (category) => MapEntry(
-                category.key,
-                category.value
-                    .where((entry) {
-                      return (!_showOnlyPending ||
-                              !checkedItems.contains(entry.id)) &&
-                          (!isSearching ||
-                              normalizeFoodSearch(tr(entry.name, locale))
-                                  .contains(query));
-                    })
-                    .toList(),
-              ),
-            )
-            .where((category) => category.value.isNotEmpty)
+              .map(
+                (category) => MapEntry(
+                  category.key,
+                  category.value.where((entry) {
+                    return (!_showOnlyPending ||
+                            !checkedItems.contains(entry.id)) &&
+                        (!isSearching ||
+                            normalizeFoodSearch(
+                              tr(entry.name, locale),
+                            ).contains(query));
+                  }).toList(),
+                ),
+              )
+              .where((category) => category.value.isNotEmpty)
         : categories;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       children: [
         // ─── Info banner ─────────────────────────────────────
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppColors.secondary.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: AppColors.secondary.withValues(alpha: 0.3),
+        if (_dayCount > 0)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.secondary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppColors.secondary.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.shopping_cart_outlined,
+                  color: AppColors.secondary,
+                  size: 22,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.daysAndIngredients(
+                          _selectedDays.length,
+                          _totalItems,
+                        ),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppColors.secondary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        l10n.estimatedQuantities,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          child: Row(
-            children: [
-              const Icon(Icons.shopping_cart_outlined,
-                  color: AppColors.secondary, size: 22),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.daysAndIngredients(_selectedDays.length, _totalItems),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: AppColors.secondary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      l10n.estimatedQuantities,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
+        if (_dayCount > 0) const SizedBox(height: 14),
         if (_dayCount > 1) ...[
           _buildDayRangeSelector(l10n, _dayCount),
           const SizedBox(height: 14),
         ],
-        if (_totalItems > 0) ...[
-          OutlinedButton.icon(
-            onPressed: _copyShoppingList,
-            icon: const Icon(Icons.copy_outlined, size: 18),
-            label: Text(l10n.copyShoppingList),
+        if (itemCount > 0) ...[
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _copyShoppingList,
+                  icon: const Icon(Icons.copy_outlined, size: 18),
+                  label: Text(
+                    l10n.copyShoppingList,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.outlined(
+                tooltip: l10n.addCustomShoppingItem,
+                onPressed: _customItemsPrefs == null ? null : _addCustomItem,
+                icon: const Icon(Icons.add),
+              ),
+            ],
           ),
-          if (checkedCount > 0 && checkedCount < _totalItems) ...[
+          if (purchasedCount > 0 && purchasedCount < itemCount) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _copyRemainingItems,
@@ -635,66 +753,75 @@ class _StepShoppingListState extends State<StepShoppingList> {
             ),
           ],
           const SizedBox(height: 14),
+        ] else ...[
+          OutlinedButton.icon(
+            onPressed: _customItemsPrefs == null ? null : _addCustomItem,
+            icon: const Icon(Icons.add),
+            label: Text(l10n.addCustomShoppingItem),
+          ),
+          if (_dayCount == 0)
+            widget.emptyPlan ?? Center(child: Text(l10n.generateDietFirst)),
         ],
 
         // ─── Progress bar ────────────────────────────────────
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.surfaceLight),
-          ),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    l10n.purchasedProgress(checkedCount, _totalItems),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+        if (_dayCount > 0)
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.surfaceLight),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      l10n.purchasedProgress(checkedCount, _totalItems),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
-                  ),
-                  Text(
-                    '${(progress * 100).round()}%',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: progress == 1.0
-                          ? AppColors.success
-                          : AppColors.primary,
+                    Text(
+                      '${(progress * 100).round()}%',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: progress == 1.0
+                            ? AppColors.success
+                            : AppColors.primary,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  backgroundColor: AppColors.surfaceLight,
-                  valueColor: AlwaysStoppedAnimation(
-                    progress == 1.0 ? AppColors.success : AppColors.primary,
-                  ),
-                  minHeight: 6,
+                  ],
                 ),
-              ),
-              if (checkedCount > 0)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: _confirmUncheckAll,
-                    icon: const Icon(Icons.restart_alt, size: 16),
-                    label: Text(l10n.uncheckAll),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    backgroundColor: AppColors.surfaceLight,
+                    valueColor: AlwaysStoppedAnimation(
+                      progress == 1.0 ? AppColors.success : AppColors.primary,
+                    ),
+                    minHeight: 6,
                   ),
                 ),
-            ],
+                if (checkedCount > 0)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _confirmUncheckAll,
+                      icon: const Icon(Icons.restart_alt, size: 16),
+                      label: Text(l10n.uncheckAll),
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-        if (_totalItems > 0) ...[
+        if (itemCount > 0) ...[
           const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -710,12 +837,16 @@ class _StepShoppingListState extends State<StepShoppingList> {
             controller: _searchController,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              labelText: l10n.shoppingSearchLabel,
+              labelText: _customItems.isEmpty
+                  ? l10n.shoppingSearchLabel
+                  : l10n.shoppingSearchAllItemsLabel,
               prefixIcon: const Icon(Icons.search),
               suffixIcon: _searchController.text.isEmpty
                   ? null
                   : IconButton(
-                      tooltip: l10n.clearShoppingSearch,
+                      tooltip: _customItems.isEmpty
+                          ? l10n.clearShoppingSearch
+                          : l10n.clearShoppingSearchAllItems,
                       onPressed: () => setState(_searchController.clear),
                       icon: const Icon(Icons.clear),
                     ),
@@ -724,16 +855,22 @@ class _StepShoppingListState extends State<StepShoppingList> {
         ],
         const SizedBox(height: 12),
 
-        if (isSearching && visibleCategories.isEmpty)
+        if (isSearching &&
+            visibleCategories.isEmpty &&
+            visibleCustomItems.isEmpty)
           Semantics(
             liveRegion: true,
             child: Text(
-              l10n.shoppingSearchNoResults,
+              _customItems.isEmpty
+                  ? l10n.shoppingSearchNoResults
+                  : l10n.shoppingSearchAllItemsNoResults,
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppColors.textSecondary),
             ),
           )
-        else if (_showOnlyPending && progress == 1.0)
+        else if (_showOnlyPending &&
+            itemCount > 0 &&
+            purchasedCount == itemCount)
           Semantics(
             liveRegion: true,
             child: Text(
@@ -742,6 +879,48 @@ class _StepShoppingListState extends State<StepShoppingList> {
               style: const TextStyle(color: AppColors.textSecondary),
             ),
           ),
+
+        if (visibleCustomItems.isNotEmpty) ...[
+          Text(
+            l10n.customShoppingItems,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          for (final (index, item) in visibleCustomItems)
+            Row(
+              children: [
+                Expanded(
+                  child: CheckboxListTile(
+                    title: Text(item.name),
+                    value: item.checked,
+                    onChanged: (value) async {
+                      setState(() {
+                        _customItems[index] = (
+                          name: item.name,
+                          checked: value!,
+                        );
+                      });
+                      await _saveCustomItems();
+                    },
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.removeCustomShoppingItem(item.name),
+                  onPressed: () async {
+                    setState(() => _customItems.removeAt(index));
+                    await _saveCustomItems();
+                  },
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
+            ),
+          const SizedBox(height: 16),
+        ],
 
         // ─── Shopping categories ─────────────────────────────
         ...visibleCategories.map((category) {
