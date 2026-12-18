@@ -416,6 +416,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get planOverview => 'Resumen del plan';
 
   @override
+  String get nextPendingMeal => 'Siguiente comida pendiente';
+
+  @override
   String get searchPlan => 'Buscar en el plan';
 
   @override

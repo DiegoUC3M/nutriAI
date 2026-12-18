@@ -168,6 +168,7 @@
     }
   },
   "planOverview": "Plan overview",
+  "nextPendingMeal": "Next pending meal",
   "searchPlan": "Search plan",
   "searchPlanHint": "Recipe or ingredient",
   "searchPlanNoResults": "No matching recipes or ingredients",

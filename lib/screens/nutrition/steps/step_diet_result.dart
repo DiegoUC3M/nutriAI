@@ -116,6 +116,7 @@ class StepDietResult extends StatefulWidget {
 class _StepDietResultState extends State<StepDietResult> {
   int _selectedDay = 0;
   final _dayChipKeys = <int, GlobalKey>{};
+  final _mealCardKeys = <int, GlobalKey>{};
   final _mealsScrollController = ScrollController();
   final Set<String> _completedMeals = {};
   String? _dietSignature;
@@ -238,6 +239,15 @@ class _StepDietResultState extends State<StepDietResult> {
     return true;
   }
 
+  ({int day, int meal})? _firstPendingMeal(List<DietDay> days) {
+    for (var day = 0; day < days.length; day++) {
+      for (var meal = 0; meal < days[day].meals.length; meal++) {
+        if (!_isMealCompleted(day, meal)) return (day: day, meal: meal);
+      }
+    }
+    return null;
+  }
+
   String _formatDayPlan(DietDay day, String heading, Locale locale) {
     final text = StringBuffer(heading);
     for (final meal in day.meals) {
@@ -286,6 +296,22 @@ class _StepDietResultState extends State<StepDietResult> {
       final chipContext = _dayChipKeys[index]?.currentContext;
       if (chipContext != null) {
         Scrollable.ensureVisible(chipContext, alignment: 0.5);
+      }
+    });
+  }
+
+  void _jumpToPendingMeal(List<DietDay> days, ({int day, int meal}) pending) {
+    _selectDay(pending.day);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          widget.isGenerating ||
+          !identical(widget.dietDays, days) ||
+          _selectedDay != pending.day) {
+        return;
+      }
+      final mealContext = _mealCardKeys[pending.meal]?.currentContext;
+      if (mealContext != null) {
+        Scrollable.ensureVisible(mealContext);
       }
     });
   }
@@ -391,6 +417,10 @@ class _StepDietResultState extends State<StepDietResult> {
     }
     final currentDay = days[_selectedDay];
     final config = widget.planConfig;
+    final pending = _firstPendingMeal(days);
+    final showPending =
+        pending != null &&
+        (_completedMeals.isNotEmpty || pending.day != _selectedDay);
 
     return Column(
       children: [
@@ -403,77 +433,107 @@ class _StepDietResultState extends State<StepDietResult> {
             ),
           ),
         // Day selector
-        SizedBox(
-          height: 56,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: List.generate(days.length, (index) {
-                final isSelected = index == _selectedDay;
-                final isDayCompleted = _isDayCompleted(index, days[index]);
-                return Padding(
-                  key: _dayChipKeys.putIfAbsent(index, GlobalKey.new),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 8,
-                  ),
-                  child: GestureDetector(
-                    onTap: () => _selectDay(index),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected
-                              ? AppColors.primary
-                              : isDayCompleted
-                              ? AppColors.secondary.withValues(alpha: 0.5)
-                              : AppColors.surfaceLight,
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 56,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: List.generate(days.length, (index) {
+                      final isSelected = index == _selectedDay;
+                      final isDayCompleted = _isDayCompleted(
+                        index,
+                        days[index],
+                      );
+                      return Padding(
+                        key: _dayChipKeys.putIfAbsent(index, GlobalKey.new),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 8,
                         ),
-                      ),
-                      child: Center(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (isDayCompleted) ...[
-                              Icon(
-                                Icons.check_circle,
-                                size: 14,
+                        child: GestureDetector(
+                          onTap: () => _selectDay(index),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : AppColors.surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
                                 color: isSelected
-                                    ? Colors.white
-                                    : AppColors.secondary,
-                              ),
-                              const SizedBox(width: 5),
-                            ],
-                            Text(
-                              l10n.dayN(index + 1),
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: isSelected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: isSelected
-                                    ? Colors.white
-                                    : AppColors.textSecondary,
+                                    ? AppColors.primary
+                                    : isDayCompleted
+                                    ? AppColors.secondary.withValues(alpha: 0.5)
+                                    : AppColors.surfaceLight,
                               ),
                             ),
-                          ],
+                            child: Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (isDayCompleted) ...[
+                                    Icon(
+                                      Icons.check_circle,
+                                      size: 14,
+                                      color: isSelected
+                                          ? Colors.white
+                                          : AppColors.secondary,
+                                    ),
+                                    const SizedBox(width: 5),
+                                  ],
+                                  Text(
+                                    l10n.dayN(index + 1),
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: isSelected
+                                          ? Colors.white
+                                          : AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
+                      );
+                    }),
+                  ),
+                ),
+              ),
+            ),
+            if (showPending)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 132),
+                  child: TextButton(
+                    onPressed: () => _jumpToPendingMeal(days, pending),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
                       ),
+                      textStyle: const TextStyle(fontSize: 13, height: 1.1),
+                    ),
+                    child: Text(
+                      l10n.nextPendingMeal,
+                      textAlign: TextAlign.center,
                     ),
                   ),
-                );
-              }),
-            ),
-          ),
+                ),
+              ),
+          ],
         ),
 
         // Macros resumen del día
@@ -490,84 +550,86 @@ class _StepDietResultState extends State<StepDietResult> {
 
         // Meals
         Expanded(
-          child: ListView.builder(
+          child: SingleChildScrollView(
             controller: _mealsScrollController,
             padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: currentDay.meals.length + 1,
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                var completedCount = 0;
-                var consumedCalories = 0;
-                for (var i = 0; i < currentDay.meals.length; i++) {
-                  if (_isMealCompleted(_selectedDay, i)) {
-                    completedCount++;
-                    consumedCalories += currentDay.meals[i].totalCalories;
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: List.generate(currentDay.meals.length + 1, (index) {
+                if (index == 0) {
+                  var completedCount = 0;
+                  var consumedCalories = 0;
+                  for (var i = 0; i < currentDay.meals.length; i++) {
+                    if (_isMealCompleted(_selectedDay, i)) {
+                      completedCount++;
+                      consumedCalories += currentDay.meals[i].totalCalories;
+                    }
                   }
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: 8,
-                        children: [
-                          if (days.length > 1)
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 8,
+                          children: [
+                            if (days.length > 1)
+                              TextButton.icon(
+                                onPressed: () =>
+                                    _showPlanOverview(days, config),
+                                icon: const Icon(Icons.bar_chart, size: 18),
+                                label: Text(l10n.planOverview),
+                              ),
                             TextButton.icon(
-                              onPressed: () =>
-                                  _showPlanOverview(days, config),
-                              icon: const Icon(Icons.bar_chart, size: 18),
-                              label: Text(l10n.planOverview),
+                              onPressed: () => _showPlanSearch(days),
+                              icon: const Icon(Icons.search, size: 18),
+                              label: Text(l10n.searchPlan),
                             ),
-                          TextButton.icon(
-                            onPressed: () => _showPlanSearch(days),
-                            icon: const Icon(Icons.search, size: 18),
-                            label: Text(l10n.searchPlan),
-                          ),
-                          if (widget.onRegenerateDay != null)
+                            if (widget.onRegenerateDay != null)
+                              TextButton.icon(
+                                onPressed: () =>
+                                    widget.onRegenerateDay!(_selectedDay),
+                                icon: const Icon(Icons.autorenew, size: 18),
+                                label: Text(l10n.regenerateDay),
+                              ),
                             TextButton.icon(
-                              onPressed: () =>
-                                  widget.onRegenerateDay!(_selectedDay),
-                              icon: const Icon(Icons.autorenew, size: 18),
-                              label: Text(l10n.regenerateDay),
+                              onPressed: () => _copyPlan([
+                                currentDay,
+                              ], firstDayNumber: _selectedDay + 1),
+                              icon: const Icon(Icons.copy_outlined, size: 18),
+                              label: Text(l10n.copyDayPlan),
                             ),
-                          TextButton.icon(
-                            onPressed: () => _copyPlan(
-                              [currentDay],
-                              firstDayNumber: _selectedDay + 1,
-                            ),
-                            icon: const Icon(Icons.copy_outlined, size: 18),
-                            label: Text(l10n.copyDayPlan),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (completedCount > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _DayCompletionBar(
-                          completedCount: completedCount,
-                          totalCount: currentDay.meals.length,
-                          consumedCalories: consumedCalories,
-                          totalCalories: currentDay.totalCalories,
+                          ],
                         ),
                       ),
-                  ],
+                      if (completedCount > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _DayCompletionBar(
+                            completedCount: completedCount,
+                            totalCount: currentDay.meals.length,
+                            consumedCalories: consumedCalories,
+                            totalCalories: currentDay.totalCalories,
+                          ),
+                        ),
+                    ],
+                  );
+                }
+                final mealIndex = index - 1;
+                final onRegenerateMeal = widget.onRegenerateMeal;
+                return _MealCard(
+                  key: _mealCardKeys.putIfAbsent(mealIndex, GlobalKey.new),
+                  meal: currentDay.meals[mealIndex],
+                  isCompleted: _isMealCompleted(_selectedDay, mealIndex),
+                  onToggleCompleted: () =>
+                      _toggleMealCompleted(_selectedDay, mealIndex),
+                  onSwap: onRegenerateMeal == null
+                      ? null
+                      : () => onRegenerateMeal(_selectedDay, mealIndex),
                 );
-              }
-              final mealIndex = index - 1;
-              final onRegenerateMeal = widget.onRegenerateMeal;
-              return _MealCard(
-                meal: currentDay.meals[mealIndex],
-                isCompleted: _isMealCompleted(_selectedDay, mealIndex),
-                onToggleCompleted: () =>
-                    _toggleMealCompleted(_selectedDay, mealIndex),
-                onSwap: onRegenerateMeal == null
-                    ? null
-                    : () => onRegenerateMeal(_selectedDay, mealIndex),
-              );
-            },
+              }),
+            ),
           ),
         ),
 
@@ -1036,6 +1098,7 @@ class _MealCard extends StatelessWidget {
   final VoidCallback? onSwap;
 
   const _MealCard({
+    super.key,
     required this.meal,
     this.isCompleted = false,
     this.onToggleCompleted,
