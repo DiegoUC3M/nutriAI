@@ -112,57 +112,51 @@ class _MainShellState extends State<MainShell> {
 
   Widget _buildShoppingTab() {
     final l10n = AppLocalizations.of(context)!;
-    if (_dietResult == null) {
-      return Scaffold(
-        appBar: AppBar(title: Text(l10n.shoppingListTitle)),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(40),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.shopping_cart_outlined,
-                  size: 64,
-                  color: AppColors.textMuted.withValues(alpha: 0.5),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  l10n.noShoppingList,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  l10n.noShoppingListDesc,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  height: 48,
-                  child: ElevatedButton.icon(
-                    onPressed: () => setState(() => _currentTab = 0),
-                    icon: const Icon(Icons.restaurant_menu, size: 20),
-                    label: Text(l10n.goToNutrition),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
     return Scaffold(
       appBar: AppBar(title: Text(l10n.shoppingListTitle)),
-      body: StepShoppingList(dietDays: _dietResult),
+      body: StepShoppingList(
+        dietDays: _dietResult,
+        emptyPlan: Padding(
+          padding: const EdgeInsets.all(40),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.shopping_cart_outlined,
+                size: 64,
+                color: AppColors.textMuted.withValues(alpha: 0.5),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                l10n.noShoppingList,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l10n.noShoppingListDesc,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: () => setState(() => _currentTab = 0),
+                  icon: const Icon(Icons.restaurant_menu, size: 20),
+                  label: Text(l10n.goToNutrition),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
