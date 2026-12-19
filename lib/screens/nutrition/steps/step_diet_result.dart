@@ -559,10 +559,17 @@ class _StepDietResultState extends State<StepDietResult> {
                 if (index == 0) {
                   var completedCount = 0;
                   var consumedCalories = 0;
+                  var consumedProtein = 0.0;
+                  var consumedCarbs = 0.0;
+                  var consumedFat = 0.0;
                   for (var i = 0; i < currentDay.meals.length; i++) {
                     if (_isMealCompleted(_selectedDay, i)) {
+                      final meal = currentDay.meals[i];
                       completedCount++;
-                      consumedCalories += currentDay.meals[i].totalCalories;
+                      consumedCalories += meal.totalCalories;
+                      consumedProtein += meal.totalProtein;
+                      consumedCarbs += meal.totalCarbs;
+                      consumedFat += meal.totalFat;
                     }
                   }
                   return Column(
@@ -608,9 +615,11 @@ class _StepDietResultState extends State<StepDietResult> {
                           padding: const EdgeInsets.only(bottom: 10),
                           child: _DayCompletionBar(
                             completedCount: completedCount,
-                            totalCount: currentDay.meals.length,
+                            day: currentDay,
                             consumedCalories: consumedCalories,
-                            totalCalories: currentDay.totalCalories,
+                            consumedProtein: consumedProtein,
+                            consumedCarbs: consumedCarbs,
+                            consumedFat: consumedFat,
                           ),
                         ),
                     ],
@@ -1018,22 +1027,32 @@ class _MacroBadge extends StatelessWidget {
 
 class _DayCompletionBar extends StatelessWidget {
   final int completedCount;
-  final int totalCount;
+  final DietDay day;
   final int consumedCalories;
-  final int totalCalories;
+  final double consumedProtein;
+  final double consumedCarbs;
+  final double consumedFat;
 
   const _DayCompletionBar({
     required this.completedCount,
-    required this.totalCount,
+    required this.day,
     required this.consumedCalories,
-    required this.totalCalories,
+    required this.consumedProtein,
+    required this.consumedCarbs,
+    required this.consumedFat,
   });
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final totalCount = day.meals.length;
     final progress = totalCount > 0 ? completedCount / totalCount : 0.0;
     final isComplete = completedCount == totalCount && totalCount > 0;
+    const detailStyle = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w500,
+      color: AppColors.textSecondary,
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
@@ -1064,12 +1083,11 @@ class _DayCompletionBar extends StatelessWidget {
                 ),
               ),
               Text(
-                l10n.consumedCaloriesProgress(consumedCalories, totalCalories),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
+                l10n.consumedCaloriesProgress(
+                  consumedCalories,
+                  day.totalCalories,
                 ),
+                style: detailStyle,
               ),
             ],
           ),
@@ -1084,6 +1102,28 @@ class _DayCompletionBar extends StatelessWidget {
               ),
               minHeight: 5,
             ),
+          ),
+          const SizedBox(height: 8),
+          Text(l10n.consumedMacrosTitle, style: detailStyle),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              for (final (label, consumed, total) in [
+                (l10n.proteinLabel, consumedProtein, day.totalProtein),
+                (l10n.carbsLabel, consumedCarbs, day.totalCarbs),
+                (l10n.fatLabel, consumedFat, day.totalFat),
+              ])
+                Text(
+                  l10n.consumedMacroProgress(
+                    label,
+                    consumed.round(),
+                    total.round(),
+                  ),
+                  style: detailStyle,
+                ),
+            ],
           ),
         ],
       ),

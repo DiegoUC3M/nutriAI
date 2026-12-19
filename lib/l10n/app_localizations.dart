@@ -1432,6 +1432,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{consumed} / {total} kcal eaten'**
   String consumedCaloriesProgress(int consumed, int total);
+
+  /// No description provided for @consumedMacrosTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Macros eaten / planned'**
+  String get consumedMacrosTitle;
+
+  /// No description provided for @consumedMacroProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{macro}: {consumed} / {total} g'**
+  String consumedMacroProgress(String macro, int consumed, int total);
 }
 
 class _AppLocalizationsDelegate

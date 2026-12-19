@@ -258,6 +258,7 @@ void main() {
         expect(find.text(kcal1), findsOneWidget);
         expect(find.byTooltip(unmarkTooltip), findsOneWidget);
 
+        await tester.ensureVisible(find.byTooltip(markTooltip).first);
         await tester.tap(find.byTooltip(markTooltip).first);
         await tester.pumpAndSettle();
 
@@ -268,10 +269,77 @@ void main() {
         expect(find.byIcon(Icons.check_circle), findsNWidgets(3));
 
         // Unmarking restores incomplete state.
+        await tester.ensureVisible(find.byTooltip(unmarkTooltip).first);
         await tester.tap(find.byTooltip(unmarkTooltip).first);
         await tester.pumpAndSettle();
         expect(find.text(progress1), findsOneWidget);
         expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      });
+    }
+
+    for (final (language, title, dayOne, dayTwo, labels) in [
+      (
+        'en',
+        'Macros eaten / planned',
+        'Day 1',
+        'Day 2',
+        ['Protein', 'Carbs', 'Fat'],
+      ),
+      (
+        'es',
+        'Macros consumidos / previstos',
+        'Día 1',
+        'Día 2',
+        ['Proteína', 'Carbos', 'Grasa'],
+      ),
+    ]) {
+      testWidgets('shows eaten macros for the selected day ($language)', (
+        tester,
+      ) async {
+        _phoneSize(tester, width: 360);
+        final l10n = lookupAppLocalizations(Locale(language));
+        await tester.pumpWidget(
+          _app(
+            StepDietResult(
+              dietDays: days,
+              isGenerating: false,
+              onRegenerate: () {},
+              onNewDiet: null,
+              onGoToShoppingList: () {},
+            ),
+            language: language,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        void expectMacros(List<String> amounts) {
+          expect(find.text(title), findsOneWidget);
+          for (var i = 0; i < labels.length; i++) {
+            expect(find.text('${labels[i]}: ${amounts[i]} g'), findsOneWidget);
+          }
+        }
+
+        final mark = find.byTooltip(l10n.markMealCompleted);
+        final unmark = find.byTooltip(l10n.unmarkMealCompleted);
+        expect(find.text(title), findsNothing);
+
+        await tester.tap(mark.first);
+        await tester.pumpAndSettle();
+        expectMacros(['20 / 65', '50 / 110', '10 / 25']);
+
+        await tester.tap(find.text(dayTwo));
+        await tester.pumpAndSettle();
+        expect(find.text(title), findsNothing);
+        await tester.tap(mark);
+        await tester.pumpAndSettle();
+        expectMacros(['30 / 30', '10 / 10', '20 / 20']);
+
+        await tester.tap(find.text(dayOne));
+        await tester.pumpAndSettle();
+        expectMacros(['20 / 65', '50 / 110', '10 / 25']);
+        await tester.tap(unmark);
+        await tester.pumpAndSettle();
+        expect(find.text(title), findsNothing);
       });
     }
 

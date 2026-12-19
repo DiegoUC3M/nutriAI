@@ -331,5 +331,8 @@
   "mealsCompletedProgress": "{completed} / {total} meals completed",
   "@mealsCompletedProgress": {"placeholders": {"completed": {"type": "int"}, "total": {"type": "int"}}},
   "consumedCaloriesProgress": "{consumed} / {total} kcal eaten",
-  "@consumedCaloriesProgress": {"placeholders": {"consumed": {"type": "int"}, "total": {"type": "int"}}}
+  "@consumedCaloriesProgress": {"placeholders": {"consumed": {"type": "int"}, "total": {"type": "int"}}},
+  "consumedMacrosTitle": "Macros eaten / planned",
+  "consumedMacroProgress": "{macro}: {consumed} / {total} g",
+  "@consumedMacroProgress": {"placeholders": {"macro": {"type": "String"}, "consumed": {"type": "int"}, "total": {"type": "int"}}}
 }
