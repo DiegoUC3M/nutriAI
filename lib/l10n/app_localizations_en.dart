@@ -773,4 +773,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String consumedCaloriesProgress(int consumed, int total) {
     return '$consumed / $total kcal eaten';
   }
+
+  @override
+  String get consumedMacrosTitle => 'Macros eaten / planned';
+
+  @override
+  String consumedMacroProgress(String macro, int consumed, int total) {
+    return '$macro: $consumed / $total g';
+  }
 }

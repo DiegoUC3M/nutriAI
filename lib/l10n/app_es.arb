@@ -237,5 +237,7 @@
   "markMealCompleted": "Marcar comida como hecha",
   "unmarkMealCompleted": "Desmarcar comida",
   "mealsCompletedProgress": "{completed} / {total} comidas completadas",
-  "consumedCaloriesProgress": "{consumed} / {total} kcal consumidas"
+  "consumedCaloriesProgress": "{consumed} / {total} kcal consumidas",
+  "consumedMacrosTitle": "Macros consumidos / previstos",
+  "consumedMacroProgress": "{macro}: {consumed} / {total} g"
 }
